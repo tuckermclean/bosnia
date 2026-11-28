@@ -127,6 +127,49 @@ jobs:
           [ "$code" = 401 ] || fail "/ with a wrong password answered $code"
           code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/health)
           [ "$code" = 200 ] || fail "/health without credentials answered $code"
+          # The app's Bearer calls pass Caddy; the token routes stay behind basic auth.
+          base=https://localhost
+          # req <outfile> <curl args...>: prints "<status> <WWW-Authenticate or ->"
+          req() {
+            out=$1; shift
+            curl -ks -o "$out" -D /tmp/hdr -w '%{http_code}' "$@" > /tmp/code
+            www=$(tr -d '\r' < /tmp/hdr | grep -i '^www-authenticate:' | head -n1 | cut -d' ' -f2- || true)
+            echo "$(cat /tmp/code) ${www:--}"
+          }
+          expect() { # expect <path> <got> <want status> <want www: Basic|none|any>
+            status=${2%% *}; www=${2#* }
+            [ "$status" = "$3" ] || fail "$1 answered $status (WWW-Authenticate: $www), want $3"
+            case "$4" in
+              Basic) case "$www" in Basic*) ;; *) fail "$1 answered $status with WWW-Authenticate: $www, want Basic" ;; esac ;;
+              none) [ "$www" = - ] || case "$www" in Basic*) fail "$1 answered $status with WWW-Authenticate: $www, want no Basic" ;; esac ;;
+            esac
+          }
+          email="ci-$(openssl rand -hex 8)@example.com"
+          upw=$(openssl rand -hex 12)
+          creds="{\"email\":\"$email\",\"password\":\"$upw\"}"
+          got=$(req /tmp/reg.json -u "ci:$pw" -H 'Content-Type: application/json' -d "$creds" "$base/api/auth/register")
+          expect /api/auth/register "$got" 200 any
+          jq -e '.accessToken and .refreshToken' /tmp/reg.json >/dev/null || fail "/api/auth/register with credentials returned no token pair"
+          got=$(req /tmp/login.json -u "ci:$pw" -H 'Content-Type: application/json' -d "$creds" "$base/api/auth/login")
+          expect /api/auth/login "$got" 200 any
+          jq -e '.accessToken and .refreshToken' /tmp/login.json >/dev/null || fail "/api/auth/login with credentials returned no token pair"
+          access=$(jq -r .accessToken /tmp/login.json)
+          refresh=$(jq -r .refreshToken /tmp/login.json)
+          for path in /api/auth/me /api/courses; do
+            got=$(req /dev/null -H "Authorization: Bearer $access" "$base$path")
+            expect "$path with a Bearer token" "$got" 200 none
+          done
+          got=$(req /dev/null -H 'Authorization: Bearer x' "$base/api/courses")
+          expect "/api/courses with a bad Bearer token" "$got" 401 none
+          got=$(req /dev/null "$base/api/courses")
+          expect "/api/courses without credentials" "$got" 401 Basic
+          for path in /api/auth/register /api/auth/login /api/auth/refresh; do
+            got=$(req /dev/null -X POST -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -d "$creds" "$base$path")
+            expect "$path with only a Bearer token" "$got" 401 Basic
+          done
+          got=$(req /tmp/refresh.json -u "ci:$pw" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$refresh\"}" "$base/api/auth/refresh")
+          expect "/api/auth/refresh with credentials" "$got" 200 any
+          jq -e '.accessToken and .refreshToken' /tmp/refresh.json >/dev/null || fail "/api/auth/refresh with credentials returned no token pair"
 
       - name: Compose logs
         if: failure()

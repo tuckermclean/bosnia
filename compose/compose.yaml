@@ -52,7 +52,7 @@ services:
       args:
         EXPO_PUBLIC_API_BASE_URL: https://${DOMAIN}
     environment:
-      DOMAIN: ${DOMAIN}
+      DOMAIN: ${DOMAIN:?set DOMAIN in compose/.env}
       BASIC_AUTH: ${BASIC_AUTH:-off}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
