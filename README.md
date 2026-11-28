@@ -85,10 +85,18 @@ production path.
   rebuilt (`docker compose build web`).
 - **Basic auth.** Set `BASIC_AUTH=on` (the value is exactly `on` or `off`), `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`
   (from `docker run --rm caddy:2 caddy hash-password`, each `$` written `$$`)
-  in `compose/.env`, then `docker compose up -d web`. Every path except
-  `/health` then asks for the credentials.
+  in `compose/.env`, then `docker compose up -d web`. Basic auth then covers
+  the app and the sign-in routes (`/api/auth/register`, `/api/auth/login`,
+  `/api/auth/refresh`): they ask for the credentials. A call to another
+  `/api/` path with `Authorization: Bearer ...` (the app's calls after sign-in)
+  goes to the backend, which checks the token. `/health` stays open. Only
+  someone with the credentials can get a token, and the app works with basic
+  auth on. Set it on a public address.
 - **Known limits.** Registration is open and register, login and refresh have no
-  rate limit (OD3), so use basic auth on a public address; reference audio is
+  rate limit (OD3), so with basic auth off on a public address anyone can
+  register: use basic auth there; the ports Docker or Podman publishes are not
+  closed by the host firewall's INPUT rules, so a firewall does not make the
+  stack private; reference audio is
   placeholder (OD4); there are no schema migrations (OD5), so a pull that
   changes the schema needs the tables changed by hand or a fresh volume
   (`docker compose down -v` also deletes the database and the certificates);
