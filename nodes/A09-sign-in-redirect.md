@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A04 | none | S |
+| now | A04 | A15 | S |
 
 **Owns:** `app/__tests__/auth-navigation.test.tsx`
 **Resolves:** #31
