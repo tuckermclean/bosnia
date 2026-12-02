@@ -204,6 +204,12 @@ nodes:
     track: now
     owns: ["backend/test/streak-utc.test.ts"]
     summary: "The streak tests run on a fixed clock, so B07-AC-2's lesson-complete test passes at any hour, with cases across a UTC midnight and a case under a non-UTC time zone that pins streaks to UTC days; computeStreak's behaviour does not change."
+  - id: B18
+    name: audio-base-url
+    deps: [B06, C06, C01, B01, A05, A06]
+    track: now
+    owns: ["content/test/audio-file-names.test.ts", "backend/test/seed-audio-url.test.ts", "app/__tests__/reference-audio.test.tsx"]
+    summary: "The audio manifest records a synthesized text's file name (<hash>.mp3) instead of a URL, a run with the Azure key synthesizes a placeholder entry or an entry whose file is missing, and the seed builds each exercise's audioUrl from AUDIO_BASE_URL (https://.../<hash>.mp3), keeping a PLACEHOLDER:// URL when it is unset or the text was never synthesized; an app test pins that an https URL plays and a placeholder is skipped without an error (OD4)."
   - id: B20
     name: tutor-session-hints
     deps: [B04, B09]
@@ -308,6 +314,12 @@ nodes:
     track: now
     owns: ["app/__tests__/tutor-session.test.tsx"]
     summary: "useTutorSession requests one tutor session per mount: a network reconnect or a window focus does not request a new room and token mid-call, a failure is not retried, and a new mount still gets a new session, with a keyless app test on react-query's online manager."
+  - id: A15
+    name: tutor-call-route
+    deps: [A01, A04, A08, A09, A13]
+    track: now
+    owns: ["app/app/tutor-call.tsx", "app/__tests__/tutor-route.test.tsx"]
+    summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
   - id: A16
     name: tutor-hints-ui
     deps: [A03, A07, A08, A13]
@@ -439,3 +451,9 @@ nodes:
     track: now
     owns: ["backend/test/compose-basic-auth.test.ts"]
     summary: "With BASIC_AUTH=on the compose stack's Caddy asks for the basic credentials on every path but /health, except an /api/* request that carries a Bearer token and is not one of the token-issuing routes (register, login, refresh), so the app works after sign-in; compose refuses an empty DOMAIN; a backend test checks the Caddyfile's rule against the backend's routes, the Images job signs in through Caddy with basic auth on, and the README and env example describe the rule."
+  - id: D09
+    name: compose-audio
+    deps: [B18, D07, D08, D06, R02]
+    track: now
+    owns: ["backend/test/compose-audio.test.ts"]
+    summary: "The compose stack's Caddy serves the synthesized .mp3 files of content/audio-out/ at https://<DOMAIN>/audio/ with an audio content type, the backend's AUDIO_BASE_URL defaults to that address, and the README documents the Docker-only command that synthesizes the audio with the Azure key, rebuilds the backend and reseeds; a backend test checks the files and the Images job fetches a sample file through Caddy."
