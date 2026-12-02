@@ -172,3 +172,156 @@ describe("pin C01-AC-5: content/README.md documents the pipeline", () => {
     expect(readme).toMatch(/signs off/i);
   });
 });
+
+describe("B18: the manifest records audio file names", () => {
+  let tmpDir: string;
+  const voice = "bs-BA-VesnaNeural";
+  const texts = ["zdravo", "hvala", "molim", "Dobro jutro", "Laku noć", "Doviđenja"];
+
+  beforeEach(async () => {
+    tmpDir = await mkdtemp(path.join(os.tmpdir(), "B18-names-"));
+    vi.resetModules();
+    process.env.CONTENT_DATA_ROOT = tmpDir;
+    delete process.env.AZURE_SPEECH_KEY;
+    delete process.env.AZURE_SPEECH_REGION;
+
+    const { SKILLS_DIR, skillFilePath } = await import("../src/paths.js");
+    await mkdir(SKILLS_DIR, { recursive: true });
+    await writeFile(skillFilePath(sampleSkill.id), JSON.stringify(sampleSkill, null, 2), "utf-8");
+  });
+
+  afterEach(async () => {
+    delete process.env.CONTENT_DATA_ROOT;
+    await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  function makeFetch() {
+    const requests: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+      requests.push({ url: String(url), init: init ?? {} });
+      return new Response(new Uint8Array([7, 8, 9]), { status: 200 });
+    }) as typeof fetch;
+    return { requests, fetchImpl };
+  }
+
+  const keyed = { azureKey: "b18-fake-key", azureRegion: "b18region" };
+
+  async function readManifest(): Promise<Record<string, { url: string; text: string; voice: string }>> {
+    const { AUDIO_MANIFEST_PATH } = await import("../src/paths.js");
+    return JSON.parse(await readFile(AUDIO_MANIFEST_PATH, "utf-8"));
+  }
+
+  async function writeManifest(entries: Record<string, string>): Promise<void> {
+    const { contentHash } = await import("../src/synthesize-audio.js");
+    const { AUDIO_MANIFEST_PATH, AUDIO_DIR } = await import("../src/paths.js");
+    await mkdir(AUDIO_DIR, { recursive: true });
+    const manifest: Record<string, { url: string; text: string; voice: string }> = {};
+    for (const [text, url] of Object.entries(entries)) {
+      manifest[contentHash(text, voice)] = { url, text, voice };
+    }
+    await writeFile(AUDIO_MANIFEST_PATH, JSON.stringify(manifest, null, 2), "utf-8");
+  }
+
+  it("B18-AC-1: a keyed run writes <hash>.mp3 and records each url as the bare file name", async () => {
+    const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+    const { AUDIO_DIR } = await import("../src/paths.js");
+    const { requests, fetchImpl } = makeFetch();
+
+    const result = await synthesizeAudio({ ...keyed, fetchImpl });
+
+    expect(result.synthesized).toBe(texts.length);
+    expect(requests).toHaveLength(texts.length);
+    const recorded = await readManifest();
+    for (const text of texts) {
+      const hash = contentHash(text, voice);
+      const bytes = await readFile(path.join(AUDIO_DIR, `${hash}.mp3`));
+      expect([...bytes]).toEqual([7, 8, 9]);
+      expect(recorded[hash]!.url).toBe(`${hash}.mp3`);
+      expect(result.manifest[hash]!.url).toBe(`${hash}.mp3`);
+    }
+  });
+
+  it("B18-AC-2: placeholders are synthesized and recorded with their file name", async () => {
+    const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+    const { AUDIO_DIR } = await import("../src/paths.js");
+    const entries: Record<string, string> = {};
+    for (const text of texts) entries[text] = `PLACEHOLDER://${contentHash(text, voice)}.mp3`;
+    await writeManifest(entries);
+    const { requests, fetchImpl } = makeFetch();
+
+    const result = await synthesizeAudio({ ...keyed, fetchImpl });
+
+    expect(requests).toHaveLength(texts.length);
+    expect(result.synthesized).toBe(texts.length);
+    expect(result.cached).toBe(0);
+    const recorded = await readManifest();
+    for (const text of texts) {
+      const hash = contentHash(text, voice);
+      expect(recorded[hash]!.url).toBe(`${hash}.mp3`);
+      expect([...(await readFile(path.join(AUDIO_DIR, `${hash}.mp3`)))]).toEqual([7, 8, 9]);
+    }
+  });
+
+  it("B18-AC-2: missing files are synthesized, entries whose file exists are cached without a request", async () => {
+    const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+    const { AUDIO_DIR } = await import("../src/paths.js");
+    const h = (t: string) => contentHash(t, voice);
+    await writeManifest({
+      zdravo: `${h("zdravo")}.mp3`, // file name, file exists
+      hvala: `audio-out/${h("hvala")}.mp3`, // older path, file exists
+      molim: `${h("molim")}.mp3`, // file name, file missing
+      "Dobro jutro": `audio-out/${h("Dobro jutro")}.mp3`, // older path, file missing
+      "Laku noć": `${h("Laku noć")}.mp3`, // file name, file exists
+      Doviđenja: `${h("Doviđenja")}.mp3`, // file name, file missing
+    });
+    for (const text of ["zdravo", "hvala", "Laku noć"]) {
+      await writeFile(path.join(AUDIO_DIR, `${h(text)}.mp3`), Buffer.from([42]));
+    }
+    const { requests, fetchImpl } = makeFetch();
+
+    const result = await synthesizeAudio({ ...keyed, fetchImpl });
+
+    const bodies = requests.map((r) => String(r.init.body));
+    expect(requests).toHaveLength(3);
+    expect(result.synthesized).toBe(3);
+    expect(result.cached).toBe(3);
+    for (const text of ["molim", "Dobro jutro", "Doviđenja"]) {
+      expect(bodies.some((b) => b.includes(`>${text}</voice>`)), text).toBe(true);
+    }
+    for (const text of ["zdravo", "hvala", "Laku noć"]) {
+      expect(bodies.some((b) => b.includes(`>${text}</voice>`)), text).toBe(false);
+      expect([...(await readFile(path.join(AUDIO_DIR, `${h(text)}.mp3`)))]).toEqual([42]);
+    }
+    for (const text of ["molim", "Dobro jutro", "Doviđenja"]) {
+      expect([...(await readFile(path.join(AUDIO_DIR, `${h(text)}.mp3`)))]).toEqual([7, 8, 9]);
+    }
+    const recorded = await readManifest();
+    for (const text of ["molim", "Dobro jutro", "Doviđenja"]) {
+      expect(recorded[h(text)]!.url).toBe(`${h(text)}.mp3`);
+    }
+  });
+
+  it("B18-AC-3: a run without the key keeps file-name entries, makes no request, records new texts as placeholders", async () => {
+    const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+    const h = (t: string) => contentHash(t, voice);
+    await writeManifest({
+      zdravo: `${h("zdravo")}.mp3`,
+      hvala: `audio-out/${h("hvala")}.mp3`,
+      molim: `PLACEHOLDER://${h("molim")}.mp3`,
+    });
+    const { requests, fetchImpl } = makeFetch();
+
+    const result = await synthesizeAudio({ fetchImpl });
+
+    expect(result.dryRun).toBe(true);
+    expect(requests).toHaveLength(0);
+    const recorded = await readManifest();
+    expect(recorded[h("zdravo")]!.url).toBe(`${h("zdravo")}.mp3`);
+    expect(recorded[h("hvala")]!.url).toBe(`audio-out/${h("hvala")}.mp3`);
+    expect(recorded[h("molim")]!.url).toBe(`PLACEHOLDER://${h("molim")}.mp3`);
+    for (const text of ["Dobro jutro", "Laku noć", "Doviđenja"]) {
+      expect(recorded[h(text)]!.url).toBe(`PLACEHOLDER://${h(text)}.mp3`);
+    }
+    expect(result.synthesized).toBe(3);
+  });
+});
