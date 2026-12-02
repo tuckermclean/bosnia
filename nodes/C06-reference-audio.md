@@ -38,8 +38,8 @@ none: imported
 - **C06-AC-2** — A text seen earlier in the same run (a `speak` target equal to a vocab word) is synthesized once and counted as cached. *Verify:* `content/test/synthesize-audio.test.ts` ("writes a manifest with placeholder URLs and never touches the network").
 - **C06-AC-3** — A vocab item and a `speak` exercise get `audioHash` equal to `contentHash(text, "bs-BA-VesnaNeural")` in their skill file. *Verify:* `content/test/synthesize-audio.test.ts` ("stamps a matching audioHash back onto vocab and target-phrase exercises", which checks the first vocab item and the `speak` exercise).
 - **C06-AC-4** — A second run synthesizes nothing and counts every text as cached. *Verify:* `content/test/synthesize-audio.test.ts` ("is idempotent: a second run synthesizes nothing new (fully cached)").
-- **C06-AC-5** — With the key and region set, each new text is posted as `bs-BA` SSML to Azure TTS, saved as `audio-out/<hash>.mp3` and recorded with that relative URL; a non-OK reply throws with its status. *Verify:* unpinned.
-- **C06-AC-6** — Every vocab item and every `listen_choose` and `speak` exercise gets its `audioHash`, not only the first vocab item and the `speak` exercise the test checks. *Verify:* unpinned.
+- **C06-AC-5** — With the key and region set, each new text is posted as `bs-BA` SSML to Azure TTS, saved as `audio-out/<hash>.mp3` and recorded with that relative URL; a non-OK reply throws with its status. *Verify:* the recorded URL superseded by B18-AC-1; the rest `content/test/audio-file-names.test.ts` ("pin C06-AC-5: a keyed run POSTs bs-BA SSML with the key to the region's Azure endpoint and writes <hash>.mp3", "pin C06-AC-5: a non-OK answer from Azure makes synthesizeAudio reject with the status"), pinned by B18.
+- **C06-AC-6** — Every vocab item and every `listen_choose` and `speak` exercise gets its `audioHash`, not only the first vocab item and the `speak` exercise the test checks. *Verify:* `content/test/audio-file-names.test.ts` ("pin C06-AC-6: every vocab item and every listen_choose/speak exercise gets audioHash, other types none"), pinned by B18.
 
 ## Risks
 
