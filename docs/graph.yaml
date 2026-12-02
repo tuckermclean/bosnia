@@ -296,6 +296,12 @@ nodes:
     track: now
     owns: ["app/__tests__/tutor-session.test.tsx"]
     summary: "useTutorSession requests one tutor session per mount: a network reconnect or a window focus does not request a new room and token mid-call, a failure is not retried, and a new mount still gets a new session, with a keyless app test on react-query's online manager."
+  - id: A15
+    name: tutor-call-route
+    deps: [A01, A04, A08, A09, A13]
+    track: now
+    owns: ["app/app/tutor-call.tsx", "app/__tests__/tutor-route.test.tsx"]
+    summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
   - id: V01
     name: voice-package
     deps: []
