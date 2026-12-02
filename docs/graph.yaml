@@ -19,7 +19,7 @@ nodes:
     name: repo-docs
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["README.md", "FOLLOWUPS.md", ".env.example"]
     summary: "The repository README, the FOLLOWUPS.md backlog of deferred work and known limitations, and the root .env.example template of server-side settings."
   - id: R03
