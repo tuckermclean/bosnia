@@ -159,3 +159,189 @@ describe("pin B06: seed", () => {
     expect(logs.length).toBeGreaterThan(0);
   });
 });
+
+// ---- B18 slice B: audio URLs built from AUDIO_BASE_URL ----
+
+import type { Db } from "../src/db/client.js";
+import type { AudioManifest, SeedCourseResult } from "../scripts/seed-course.js";
+
+type SeedOptions = { audioBaseUrl?: string };
+// seedCourse's fourth argument is B18's addition; call through a loose reference so this file typechecks before and after.
+const seedWith = seedCourse as unknown as (
+  db: Db,
+  course: RawCourse,
+  manifest: AudioManifest,
+  options?: SeedOptions,
+) => Promise<SeedCourseResult>;
+
+const BASE = "https://audio.example.test/audio/";
+const entry = (url: string) => ({ url, text: "t", voice: "v" });
+
+function audioCourse(hashes: Array<string | undefined>): RawCourse {
+  return {
+    language: "bs",
+    units: [
+      {
+        id: "b18-au1",
+        level: "A1",
+        order: 1,
+        title: "Unit",
+        titleEn: "Unit en",
+        theme: "t",
+        skills: [
+          {
+            id: "b18-as1",
+            order: 1,
+            title: "Skill",
+            titleEn: "Skill en",
+            grammarTip: "tip",
+            reviewStatus: "unreviewed",
+            lessons: [
+              {
+                id: "b18-as1-l1",
+                order: 1,
+                title: "Lesson",
+                exercises: hashes.map((h, i) => ({
+                  id: `b18-ae${i}`,
+                  type: "listen_choose" as const,
+                  prompt: `P${i}`,
+                  answer: "a",
+                  choices: ["a", "b"],
+                  ...(h ? { audioHash: h } : {}),
+                })),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+async function seedAndRead(
+  hashes: Array<string | undefined>,
+  manifest: AudioManifest,
+  options?: SeedOptions,
+): Promise<{ urls: Array<string | undefined>; result: SeedCourseResult }> {
+  handle = await createTestDb();
+  const { db } = handle;
+  const result = await (options === undefined ? seedWith(db, audioCourse(hashes), manifest) : seedWith(db, audioCourse(hashes), manifest, options));
+  const rows = await db.select().from(exercises);
+  const urls = hashes.map((_, i) => rows.find((r) => r.id === `b18-ae${i}`)!.payload.audioUrl);
+  return { urls, result };
+}
+
+describe("B18-AC-4: base URL", () => {
+  it("B18-AC-4: a file-name entry becomes <base>/<hash>.mp3", async () => {
+    const { urls } = await seedAndRead(["h1"], { h1: entry("h1.mp3") }, { audioBaseUrl: BASE });
+    expect(urls).toEqual(["https://audio.example.test/audio/h1.mp3"]);
+  });
+
+  it("B18-AC-4: an audio-out/<hash>.mp3 entry gives the same form", async () => {
+    const { urls } = await seedAndRead(["h2"], { h2: entry("audio-out/h2.mp3") }, { audioBaseUrl: BASE });
+    expect(urls).toEqual(["https://audio.example.test/audio/h2.mp3"]);
+  });
+
+  it("B18-AC-4: several trailing slashes on the base give a single slash", async () => {
+    const { urls } = await seedAndRead(
+      ["h1", "h2"],
+      { h1: entry("h1.mp3"), h2: entry("audio-out/h2.mp3") },
+      { audioBaseUrl: "https://audio.example.test/audio///" },
+    );
+    expect(urls).toEqual(["https://audio.example.test/audio/h1.mp3", "https://audio.example.test/audio/h2.mp3"]);
+  });
+});
+
+describe("B18-AC-4: no base URL", () => {
+  const manifest = { h1: entry("h1.mp3"), h2: entry("audio-out/h2.mp3") };
+
+  it("B18-AC-4: with no options, entries give PLACEHOLDER://<hash>.mp3", async () => {
+    const { urls } = await seedAndRead(["h1", "h2"], manifest);
+    expect(urls).toEqual(["PLACEHOLDER://h1.mp3", "PLACEHOLDER://h2.mp3"]);
+  });
+
+  it("B18-AC-4: with options but no audioBaseUrl, entries give PLACEHOLDER://<hash>.mp3", async () => {
+    const { urls } = await seedAndRead(["h1", "h2"], manifest, {});
+    expect(urls).toEqual(["PLACEHOLDER://h1.mp3", "PLACEHOLDER://h2.mp3"]);
+  });
+
+  it("B18-AC-4: with an empty audioBaseUrl, entries give PLACEHOLDER://<hash>.mp3", async () => {
+    const { urls } = await seedAndRead(["h1", "h2"], manifest, { audioBaseUrl: "" });
+    expect(urls).toEqual(["PLACEHOLDER://h1.mp3", "PLACEHOLDER://h2.mp3"]);
+  });
+});
+
+describe("B18-AC-5: placeholders and absolute URLs", () => {
+  const manifest = {
+    p: entry("PLACEHOLDER://p.mp3"),
+    s: entry("https://cdn.example.test/x/s.mp3"),
+    t: entry("http://cdn.example.test/x/t.mp3"),
+  };
+  const expected = ["PLACEHOLDER://p.mp3", "https://cdn.example.test/x/s.mp3", "http://cdn.example.test/x/t.mp3"];
+
+  it("B18-AC-5: placeholder and absolute entries keep their URL without a base", async () => {
+    const { urls } = await seedAndRead(["p", "s", "t"], manifest);
+    expect(urls).toEqual(expected);
+  });
+
+  it("B18-AC-5: placeholder and absolute entries keep their URL with a base", async () => {
+    const { urls } = await seedAndRead(["p", "s", "t"], manifest, { audioBaseUrl: BASE });
+    expect(urls).toEqual(expected);
+  });
+});
+
+describe("B18-AC-5: counts", () => {
+  it("B18-AC-5: hits and misses are counted as before; a missing entry has no audioUrl; no audioHash counts as neither", async () => {
+    const { urls, result } = await seedAndRead(
+      ["h1", "missing", undefined, "p"],
+      { h1: entry("h1.mp3"), p: entry("PLACEHOLDER://p.mp3") },
+      { audioBaseUrl: BASE },
+    );
+    expect(result.audioHits).toBe(2);
+    expect(result.audioMisses).toBe(1);
+    expect(result.exerciseCount).toBe(4);
+    expect(urls[1]).toBeUndefined();
+    expect(urls[2]).toBeUndefined();
+    expect(urls[3]).toBe("PLACEHOLDER://p.mp3");
+  });
+
+  it("B18-AC-5: counts are the same without a base", async () => {
+    const { result } = await seedAndRead(["h1", "missing", undefined], { h1: entry("h1.mp3") });
+    expect(result.audioHits).toBe(1);
+    expect(result.audioMisses).toBe(1);
+  });
+});
+
+describe("B18-AC-6: environment", () => {
+  const savedBase = process.env.AUDIO_BASE_URL;
+  afterEach(() => {
+    if (savedBase === undefined) delete process.env.AUDIO_BASE_URL;
+    else process.env.AUDIO_BASE_URL = savedBase;
+  });
+
+  async function autoSeedAudio(baseUrl: string | undefined): Promise<string | undefined> {
+    const dir = await tmp();
+    await mkdir(path.join(dir, "generated"), { recursive: true });
+    await mkdir(path.join(dir, "audio-out"), { recursive: true });
+    await writeFile(path.join(dir, "generated/course.json"), JSON.stringify(audioCourse(["h1"])), "utf8");
+    await writeFile(path.join(dir, "audio-out/manifest.json"), JSON.stringify({ h1: entry("h1.mp3") }), "utf8");
+    process.env.CONTENT_DIR = dir;
+    if (baseUrl === undefined) delete process.env.AUDIO_BASE_URL;
+    else process.env.AUDIO_BASE_URL = baseUrl;
+    vi.resetModules();
+    const { maybeAutoSeed } = await import("../src/auto-seed.js");
+    handle = await createTestDb();
+    const outcome = await maybeAutoSeed(handle.db, () => {});
+    expect(outcome.seeded).toBe(true);
+    const rows = await handle.db.select().from(exercises);
+    return rows.find((r) => r.id === "b18-ae0")!.payload.audioUrl;
+  }
+
+  it("B18-AC-6: maybeAutoSeed builds the URL from AUDIO_BASE_URL when set", async () => {
+    expect(await autoSeedAudio("https://audio.example.test/audio/")).toBe("https://audio.example.test/audio/h1.mp3");
+  });
+
+  it("B18-AC-6: maybeAutoSeed keeps the placeholder when AUDIO_BASE_URL is unset", async () => {
+    expect(await autoSeedAudio(undefined)).toBe("PLACEHOLDER://h1.mp3");
+  });
+});
