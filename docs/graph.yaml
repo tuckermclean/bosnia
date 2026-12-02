@@ -204,6 +204,12 @@ nodes:
     track: now
     owns: ["backend/test/streak-utc.test.ts"]
     summary: "The streak tests run on a fixed clock, so B07-AC-2's lesson-complete test passes at any hour, with cases across a UTC midnight and a case under a non-UTC time zone that pins streaks to UTC days; computeStreak's behaviour does not change."
+  - id: B18
+    name: audio-base-url
+    deps: [B06, C06, C01, B01, A05, A06]
+    track: now
+    owns: ["content/test/audio-file-names.test.ts", "backend/test/seed-audio-url.test.ts", "app/__tests__/reference-audio.test.tsx"]
+    summary: "The audio manifest records a synthesized text's file name (<hash>.mp3) instead of a URL, a run with the Azure key synthesizes a placeholder entry or an entry whose file is missing, and the seed builds each exercise's audioUrl from AUDIO_BASE_URL (https://.../<hash>.mp3), keeping a PLACEHOLDER:// URL when it is unset or the text was never synthesized; an app test pins that an https URL plays and a placeholder is skipped without an error (OD4)."
   - id: A01
     name: app-package
     deps: []
@@ -397,3 +403,9 @@ nodes:
     track: now
     owns: ["backend/test/compose-basic-auth.test.ts"]
     summary: "With BASIC_AUTH=on the compose stack's Caddy asks for the basic credentials on every path but /health, except an /api/* request that carries a Bearer token and is not one of the token-issuing routes (register, login, refresh), so the app works after sign-in; compose refuses an empty DOMAIN; a backend test checks the Caddyfile's rule against the backend's routes, the Images job signs in through Caddy with basic auth on, and the README and env example describe the rule."
+  - id: D09
+    name: compose-audio
+    deps: [B18, D07, D08, D06, R02]
+    track: now
+    owns: ["backend/test/compose-audio.test.ts"]
+    summary: "The compose stack's Caddy serves the synthesized .mp3 files of content/audio-out/ at https://<DOMAIN>/audio/ with an audio content type, the backend's AUDIO_BASE_URL defaults to that address, and the README documents the Docker-only command that synthesizes the audio with the Azure key, rebuilds the backend and reseeds; a backend test checks the files and the Images job fetches a sample file through Caddy."
