@@ -88,6 +88,10 @@ nothing is known red.
   the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
   file names, synthesizes the placeholders on a keyed run and builds the URLs from `AUDIO_BASE_URL`; D09 has the
   compose stack serve the files at `/audio/` and documents the synthesis command.
+- Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
+  choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
+  B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
+  female, male) and keeps the Azure voice names off the screen. The voice tutor's voice stays one per deployment.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 

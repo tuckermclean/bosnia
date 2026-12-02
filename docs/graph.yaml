@@ -91,6 +91,12 @@ nodes:
     status: imported
     owns: ["content/scripts/seed-a1.ts"]
     summary: "The one-off script that writes a hand-authored one-unit A1 course over the generated curriculum."
+  - id: C09
+    name: voice-list-synthesis
+    deps: [C06, B18, C01, R02, D07, D09]
+    track: now
+    owns: ["content/test/audio-voices.test.ts"]
+    summary: "The audio synthesis reads a voice list (AZURE_TTS_VOICES, default the one voice of AZURE_TTS_VOICE or bs-BA-VesnaNeural) and records every text once per voice in the manifest, adopting a <hash>.mp3 already in the audio folder without a request, so a keyed run with two voices writes both files per text and a rerun synthesizes nothing; audioHash stays the first voice's hash, and the docs name the setting."
   - id: B01
     name: backend-package
     deps: [R01]
@@ -210,6 +216,12 @@ nodes:
     track: now
     owns: ["content/test/audio-file-names.test.ts", "backend/test/seed-audio-url.test.ts", "app/__tests__/reference-audio.test.tsx"]
     summary: "The audio manifest records a synthesized text's file name (<hash>.mp3) instead of a URL, a run with the Azure key synthesizes a placeholder entry or an entry whose file is missing, and the seed builds each exercise's audioUrl from AUDIO_BASE_URL (https://.../<hash>.mp3), keeping a PLACEHOLDER:// URL when it is unset or the text was never synthesized; an app test pins that an https URL plays and a placeholder is skipped without an error (OD4)."
+  - id: B22
+    name: seed-audio-voices
+    deps: [B06, B18, B03]
+    track: now
+    owns: ["backend/test/seed-audio-voices.test.ts"]
+    summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
   - id: A01
     name: app-package
     deps: []
@@ -308,6 +320,12 @@ nodes:
     track: now
     owns: ["app/app/tutor-call.tsx", "app/__tests__/tutor-route.test.tsx"]
     summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
+  - id: A18
+    name: lesson-voice-setting
+    deps: [A03, A04, A05, A06, A07, B18]
+    track: now
+    owns: ["app/__tests__/lesson-voice.test.tsx", "app/__tests__/voice-names.test.tsx"]
+    summary: "A Lesson voice setting on Profile (Alternate, the default, Female voice, Male voice), kept on the device, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice; no text the app shows or announces names an Azure voice."
   - id: V01
     name: voice-package
     deps: []
