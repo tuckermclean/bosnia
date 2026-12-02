@@ -67,6 +67,10 @@ Docker image sets it explicitly since the compiled script's directory layout
 differs from the source checkout — see the Docker section below and the
 comment above `CONTENT_DIR` in `scripts/seed-course.ts`.
 
+`AUDIO_BASE_URL` is the address the synthesized audio files are served from:
+each exercise's `audioUrl` becomes `<AUDIO_BASE_URL>/<file name>`. Unset (or
+empty), every exercise keeps a `PLACEHOLDER://<file name>` url.
+
 ## Docker
 
 `Dockerfile` is a multi-stage build (Node 22, `tsc` build stage +
