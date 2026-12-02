@@ -104,6 +104,10 @@ The test fails on `main`: the run synthesizes one voice only and reads no voice 
   places a file for one, that test and this node disagree, and the node stops and asks.
 - The manifest never drops an entry: a voice removed from the list keeps its entries, and the seed (B22) still
   offers that voice.
+- Until C09 is built, a keyed run follows B18's rule: every `PLACEHOLDER://` entry is synthesized again, even
+  when its `<hash>.mp3` is already in `content/audio-out/`. On the owner's test host that resynthesizes every
+  Vesna text whose committed entry is still a placeholder, over the hand-made file. It is harmless (the same text
+  and voice, inside Azure's free tier), and a keyed run after C09 adopts those files instead.
 - Two voices double the synthesis (about 9,000 characters for the current 386 texts), well inside Azure's free tier.
 - `content/generated/` and `content/audio-out/` stay out of scope: a node may change this code but never run it
   against them.

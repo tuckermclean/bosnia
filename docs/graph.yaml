@@ -324,8 +324,8 @@ nodes:
     name: lesson-voice-setting
     deps: [A03, A04, A05, A06, A07, B18]
     track: now
-    owns: ["app/__tests__/lesson-voice.test.tsx", "app/__tests__/voice-names.test.tsx"]
-    summary: "A Lesson voice setting on Profile (Alternate, the default, Female voice, Male voice), kept on the device, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice; no text the app shows or announces names an Azure voice."
+    owns: ["app/__tests__/lesson-voice.test.tsx"]
+    summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
   - id: V01
     name: voice-package
     deps: []

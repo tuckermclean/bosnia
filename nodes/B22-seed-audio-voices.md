@@ -26,8 +26,8 @@ This node has the seed give each exercise with reference audio a list of its voi
   only `audioUrl` keeps working.
 - **Misses as before.** An exercise without an `audioHash`, or whose `audioHash` has no manifest entry, gets neither
   field; the hit and miss counts are unchanged (one per exercise with an `audioHash`).
-- **Voice ids are internal.** The `voice` field holds the manifest's voice id (e.g. `bs-BA-GoranNeural`), which the
-  app maps to its own label and never shows (A18). No other payload field carries a voice id.
+- **The `voice` field.** It holds the manifest's voice id (e.g. `bs-BA-GoranNeural`), which the app maps to its own
+  label (A18).
 
 The seed reads the voices from the manifest, so it needs no voice setting of its own. `ExercisePayload`
 (`backend/src/db/schema.ts`, B03) gains the optional `audio` field; the lesson route (B07) returns the payload as
@@ -51,7 +51,6 @@ seeds a small in-test course and manifest and reads the exercises' payloads back
 - **Misses and counts.** An exercise without an `audioHash`, and one whose `audioHash` is not in the manifest, get no
   `audio` and no `audioUrl`; the returned hit and miss counts are one per exercise with an `audioHash`, as before.
 - **Other texts stay apart.** An entry for another text, in either voice, is in no other exercise's list.
-- **Voice ids.** The only payload strings holding `Vesna` or `Goran` are the `audio` entries' `voice` fields.
 
 The test fails on `main`: the seed writes no `audio` field.
 
@@ -72,8 +71,7 @@ The test fails on `main`: the seed writes no `audio` field.
 - **B22-AC-2** — `audioUrl` is the first `audio` entry's `url`; an exercise with one voice gets a one-item list and the `audioUrl` B18 gives it. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-voices.test.ts` (the two voices and one voice cases), and `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-url.test.ts` passes unchanged.
 - **B22-AC-3** — A voice whose entry is a `PLACEHOLDER://` URL keeps it in the list, with and without a base. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-voices.test.ts` (the placeholders case).
 - **B22-AC-4** — An exercise without an `audioHash` or with one the manifest lacks gets no `audio` and no `audioUrl`, the hit and miss counts are as before, and another text's entries are in no exercise's list but its own. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-voices.test.ts` (the misses and counts and other texts cases).
-- **B22-AC-5** — Voice ids appear in a seeded payload only as the `audio` entries' `voice` fields. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-voices.test.ts` (the voice ids case).
-- **B22-AC-6** — `backend/test/seed-audio-url.test.ts`, `backend/test/auto-seed.test.ts` and `backend/test/integration.test.ts` pass unchanged; the routes, `content/`, `app/` and the out-of-scope folders are unchanged; the four `CI` jobs and the backend typecheck pass. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-url.test.ts test/auto-seed.test.ts test/integration.test.ts`; the reviewer diffs those paths with `main`; CI's evidence in the PR.
+- **B22-AC-5** — `backend/test/seed-audio-url.test.ts`, `backend/test/auto-seed.test.ts` and `backend/test/integration.test.ts` pass unchanged; the routes, `content/`, `app/` and the out-of-scope folders are unchanged; the four `CI` jobs and the backend typecheck pass. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-audio-url.test.ts test/auto-seed.test.ts test/integration.test.ts`; the reviewer diffs those paths with `main`; CI's evidence in the PR.
 
 ## Risks
 
