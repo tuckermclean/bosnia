@@ -2,10 +2,14 @@
  * Stage 4: batch-synthesize bs-BA reference audio for every vocab item and
  * every listen_choose/speak targetPhrase, via Azure Neural TTS.
  *
- * Content-hashed: hash = sha256(text + "|" + voice). Only text/voice pairs not
- * already in the manifest are (re)synthesized, so reruns are cheap. Writes
- * mp3s to audio-out/<hash>.mp3 and a manifest.json of
- * { [hash]: { url, text, voice } }. Also stamps the resolved hash back onto
+ * Content-hashed: hash = sha256(text + "|" + voice). Writes mp3s to
+ * audio-out/<hash>.mp3 and a manifest.json of { [hash]: { url, text, voice } }.
+ * The manifest records file names ("<hash>.mp3"), not URLs: the seed builds
+ * the URLs from AUDIO_BASE_URL. A text never synthesized is recorded as
+ * "PLACEHOLDER://<hash>.mp3". A keyed run synthesizes the placeholder entries
+ * and the entries whose file is missing from audio-out/ (an older
+ * "audio-out/<file>" url counts as the file name); other texts are cached, so
+ * reruns are cheap. Also stamps the resolved hash back onto
  * the vocab item / exercise ("audioHash") in the source-of-truth skill files,
  * then reassembles course.json so both stay in sync.
  *
@@ -14,7 +18,7 @@
  * logs what would be synthesized, and never throws or hits the network.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AudioManifestSchema, SkillSchema, type AudioManifest } from "./schema.js";
 import { assembleCourse } from "./generate.js";
@@ -82,7 +86,7 @@ async function synthOne(
   const buf = Buffer.from(await res.arrayBuffer());
   const fileName = `${hash}.mp3`;
   await writeFile(path.join(AUDIO_DIR, fileName), buf);
-  return { url: `audio-out/${fileName}` };
+  return { url: fileName };
 }
 
 export interface SynthesizeResult {
@@ -112,12 +116,26 @@ export async function synthesizeAudio(envOverride?: SynthEnv): Promise<Synthesiz
   let synthesized = 0;
   let cached = 0;
 
+  const handled = new Set<string>();
+  const fileExists = async (url: string): Promise<boolean> => {
+    const name = url.startsWith("audio-out/") ? url.slice("audio-out/".length) : url;
+    if (!/^[^/\\:]+$/.test(name)) return false;
+    try {
+      await access(path.join(AUDIO_DIR, name));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const ensure = async (text: string): Promise<string> => {
     const hash = contentHash(text, DEFAULT_VOICE);
-    if (manifest[hash]) {
+    const existing = manifest[hash];
+    if (handled.has(hash) || (existing && (dryRun || (await fileExists(existing.url))))) {
       cached += 1;
       return hash;
     }
+    handled.add(hash);
     const { url } = await synthOne(hash, text, DEFAULT_VOICE, env);
     manifest[hash] = { url, text, voice: DEFAULT_VOICE };
     synthesized += 1;

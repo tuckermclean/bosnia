@@ -74,7 +74,7 @@ nodes:
     name: reference-audio
     deps: [C02, C04]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/synthesize-audio.ts", "content/test/synthesize-audio.test.ts"]
     summary: "The bs-BA reference-audio stage: content-hashed Azure TTS (placeholder URLs in a dry run), the manifest, and audioHash stamping."
   - id: C07
@@ -130,7 +130,7 @@ nodes:
     name: course-seed
     deps: [B03, C02]
     track: done
-    status: imported
+    status: pinned
     owns: ["backend/scripts/seed-course.ts", "backend/src/auto-seed.ts", "backend/test/auto-seed.test.ts"]
     summary: "seedCourse's idempotent upsert of the content's course.json and audio manifest, the seed CLI, and the local-dev auto-seed of an empty database."
   - id: B07
