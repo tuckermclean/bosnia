@@ -204,6 +204,12 @@ nodes:
     track: now
     owns: ["backend/test/streak-utc.test.ts"]
     summary: "The streak tests run on a fixed clock, so B07-AC-2's lesson-complete test passes at any hour, with cases across a UTC midnight and a case under a non-UTC time zone that pins streaks to UTC days; computeStreak's behaviour does not change."
+  - id: B19
+    name: auth-rate-limit
+    deps: [B02, B05, B10, B01, R01, R02, D04, D07]
+    track: now
+    owns: ["backend/test/auth-rate-limit.test.ts"]
+    summary: "@fastify/rate-limit on POST /api/auth/register, /login and /refresh, keyed by client IP with X-Forwarded-For trusted only from the proxy's addresses, answering 429 with Retry-After; the limit, the window and the trusted proxies are env settings the server reads (10 per minute, private ranges by default) and the docs name, and no other route is limited."
   - id: A01
     name: app-package
     deps: []
