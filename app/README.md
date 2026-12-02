@@ -15,7 +15,7 @@ The backend must be running (see `../backend`). On a physical device, set `EXPO_
 
 ### Expo Go vs. development build
 
-**Expo Go runs lessons and the pronunciation grader fine** — those only need `expo-audio` and plain HTTP calls to the backend. The **real-time voice tutor requires a development build**, because `@livekit/react-native` needs a native WebRTC module that Expo Go does not ship. In Expo Go, opening the Tutor tab shows a "Voice tutor needs a development build" fallback instead of crashing; `src/features/tutor/availability.ts` (`isVoiceTutorAvailable()`) detects Expo Go via `expo-constants` and gates it, and `app/tutor.tsx` only loads LiveKit code (`src/features/tutor/VoiceCallLive.tsx`) via a dynamic `import()`, so it never enters the boot bundle.
+**Expo Go runs lessons and the pronunciation grader fine** — those only need `expo-audio` and plain HTTP calls to the backend. The **real-time voice tutor requires a development build**, because `@livekit/react-native` needs a native WebRTC module that Expo Go does not ship. In Expo Go, opening the Tutor tab shows a "Voice tutor needs a development build" fallback instead of crashing; `src/features/tutor/availability.ts` (`isVoiceTutorAvailable()`) detects Expo Go via `expo-constants` and gates it, and `app/tutor-call.tsx` only loads LiveKit code (`src/features/tutor/VoiceCallLive.tsx`) via a dynamic `import()`, so it never enters the boot bundle.
 
 To use the voice tutor, build a dev client and run against it:
 ```bash
