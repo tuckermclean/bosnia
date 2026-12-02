@@ -90,10 +90,11 @@ nothing is known red.
   compose stack serve the files at `/audio/` and documents the synthesis command.
 - A beginner who doesn't understand the voice tutor hears the same sentence again: the prompt forbids English
   and its only fallback is to simplify and repeat; a reply's markdown and parenthetical repeats reach the
-  `bs-BA` voice; the prompt calls the tutor Ljiljan where the app says Ljilja; and the call has no hint or
-  translation. V08 gives the prompt a Bosnian repair ladder and names the tutor Ljilja, V09 cleans every reply
-  before speech and the transcript, B20, V10 and A16 add on-screen English hints behind a Profile setting, and
-  B21 and A17 add tap to translate.
+  `bs-BA` voice; and the call has no hint or translation. V08 gives the prompt a Bosnian repair ladder, V09
+  cleans every reply before speech and the transcript, B20, V10 and A16 add on-screen English hints behind a
+  Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
+  the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
+  follow-up.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 

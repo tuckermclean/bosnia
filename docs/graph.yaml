@@ -221,7 +221,7 @@ nodes:
     deps: [B02, B04, B09, B10, B20, R02]
     track: now
     owns: ["backend/test/tutor-translate.test.ts"]
-    summary: "POST /api/tutor/translate, signed in and limited per user, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503, a provider failure a 502, and the backend tests use a fake."
+    summary: "POST /api/tutor/translate, signed in and limited per user with @fastify/rate-limit as B19 registers it, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503 when translating (the app still boots without it), a provider failure a 502, and the backend tests use a fake."
   - id: A01
     name: app-package
     deps: []
@@ -322,10 +322,10 @@ nodes:
     summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
   - id: A16
     name: tutor-hints-ui
-    deps: [A03, A07, A08, A13]
+    deps: [A03, A07, A08, A13, A15]
     track: now
     owns: ["app/__tests__/tutor-hints.test.tsx"]
-    summary: "An English hints setting on Profile (on by default at A1, off from A2, kept on the device and overridable either way) that the tutor session request sends as hints, the tutor's on-screen English hints from the lk.tutor.hint data topic shown under the tutor line they belong to in both call components, and Tutor tab text that says hints appear on screen."
+    summary: "An English hints setting on Profile, shown at A1 and A2 only (on by default at A1, off at A2, kept on the device; off from B1 up) that the tutor session request sends as hints, the tutor's on-screen English hints from the lk.tutor.hint data topic shown under the tutor line they belong to in both call components, and Tutor tab text that says hints appear on screen."
   - id: A17
     name: tutor-translate-ui
     deps: [A03, A08, A16]
@@ -386,19 +386,19 @@ nodes:
     deps: [V02, V03]
     track: now
     owns: ["voice-agent/repair_check.py"]
-    summary: "The tutor prompt replaces simplify-and-repeat with a Bosnian-only repair ladder (model answer, simpler rephrasing, closed choice, sentence start), forbids saying a sentence word for word more than once and the same text twice in a reply, names the tutor Ljilja, and with hints on at A1 or A2 allows one marked [[en: ...]] on-screen hint; repair_check.py scores a scripted ne razumijem exchange against a model, keyless with a fake."
+    summary: "The tutor prompt replaces simplify-and-repeat with a Bosnian-only repair ladder (model answer, simpler rephrasing, closed choice, sentence start) whose examples prompts.py exports as REPAIR_LADDER_EXAMPLES, forbids saying a sentence word for word more than once and the same text twice in a reply, and with hints on at A1 or A2 allows one marked [[en: ...]] on-screen hint; repair_check.py flags a reply that asks a question of the previous reply again without a new sentence, and a misplaced hint, in a scripted ne razumijem exchange against a model, keyless with a fake."
   - id: V09
     name: tutor-speech-cleaner
     deps: [V02, V05]
     track: now
     owns: ["voice-agent/speech_text.py"]
-    summary: "A pure streaming cleaner (speech_text.py) strips markdown, list markers, a parenthesis that repeats its sentence, the brackets of any other parenthesis, marked [[en: ...]] hints (collected) and English sentences outside a hint from each reply, whatever the chunk boundaries, and agent.py runs every reply through it before TTS and the transcript."
+    summary: "A pure streaming cleaner (speech_text.py) strips markdown, list markers, a parenthesis whose text matches the end of the text before it, the brackets of any other parenthesis, marked [[en: ...]] hints (collected) and English sentences outside a hint from each reply, whatever the chunk boundaries, and agent.py runs every reply through it on the way to TTS and to the app's transcript while the chat history keeps the model's own text."
   - id: V10
     name: tutor-hint-channel
     deps: [V05, V08, V09]
     track: now
     owns: ["voice-agent/session_options.py"]
-    summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and publishes each hint the cleaner collects as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the message are a pure module with keyless tests."
+    summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and, when a tutor reply is added to the conversation (played, not a discarded preemptive one), publishes each of its hints as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the messages are a pure module with keyless tests."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]

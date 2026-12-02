@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A07, A08, A13 | A17 | M |
+| now | A03, A07, A08, A13, A15 | A17 | M |
 
 **Owns:** `app/__tests__/tutor-hints.test.tsx`
 **Resolves:** #82
@@ -20,11 +20,12 @@ says Ljilja "will simplify her language for beginners instead of switching to En
 This node adds the app's side:
 
 - **Setting.** **English hints** on the Profile tab (`app/app/(tabs)/profile.tsx`, A07): a switch with a caption
-  that says hints are short English text on screen in the voice tutor, for levels A1 and A2, and that Ljilja
-  always speaks Bosnian. Its value is the learner's own choice when they have made one, else the level's
-  default: on at A1, off from A2 up (the level from `deriveLearnerLevel`, A08). The choice is kept on the device
-  in the store the tokens use (SecureStore on native, `localStorage` on web), so it survives a restart; no new
-  dependency.
+  that says hints are short English text on screen in the voice tutor and that the tutor always speaks Bosnian.
+  The prompt gives hints only at A1 and A2 (V08), so the switch is shown only when the learner's level (from
+  `deriveLearnerLevel`, A08) is A1 or A2; from B1 up Profile shows no switch and the setting is off, whatever was
+  stored. At A1 and A2 its value is the learner's own choice when they have made one, else the level's default:
+  on at A1, off at A2. The choice is kept on the device in the store the tokens use (SecureStore on native,
+  `localStorage` on web), so it survives a restart; no new dependency.
 - **Session.** Both call components send the setting's value as `hints` with the session request
   (`useTutorSession(level, scenario, hints)` → `tutorApi.startTutorSession({level, scenario, hints})`). The call
   reads the setting before it asks for the session, so it asks once, as A14 requires.
@@ -46,12 +47,13 @@ and the courses hook are mocked as each case sets; `@livekit/components-react` a
 mocked as in A13's and A08's tests, with `useDataChannel` recording its topic and callback.
 
 - **Default and choice.** With no stored choice the setting is on at A1 and off at A2, B1 and B2; a stored on or
-  off wins at every level; setting it writes the choice to the store, and a new render reads it back.
-- **Profile.** The Profile tab shows the **English hints** switch with the caption; at A1 with no choice it is
-  on; pressing it stores off and shows off.
+  off wins at A1 and A2; at B1 and B2 the setting is off even with a stored on; setting it writes the choice to
+  the store, and a new render reads it back.
+- **Profile.** At A1 and A2 the Profile tab shows the **English hints** switch with the caption; at A1 with no
+  choice it is on; pressing it stores off and shows off. At B1 and B2 no switch or caption is shown.
 - **Session.** Rendering a call component (web, by its file, and native) with the setting on sends
-  `startTutorSession` a request with `hints: true`, and with it off `hints: false`; the request is sent once, after
-  the setting is read.
+  `startTutorSession` a request with `hints: true`, and with it off `hints: false`, including at B1 with a stored
+  on; the request is sent once, after the setting is read.
 - **Transcript.** `TutorTranscript` with lines and hints shows each hint under its line; a hint whose `reply`
   extends a shorter line's text goes under that line; a hint that arrives before its line is shown once the line
   appears; without hints no `tutor-hint` element is rendered.
@@ -66,17 +68,18 @@ Today the setting, the `hints` request field, `TutorTranscript` and the subscrip
 ## Changes
 
 - `app/src/features/tutor/hintsSetting.ts` (with a `.web.ts` if the store differs): read and write the learner's
-  choice, the level's default, and a hook that gives the effective value and whether it has been read.
+  choice, the level's default (on at A1, off at A2, off from B1 up whatever is stored), and a hook that gives the
+  effective value, whether the switch applies at the level, and whether it has been read.
 - `app/src/features/tutor/TutorTranscript.tsx`: new shared transcript card (lines, paired hints), with the
   pairing rule above as an exported function.
-- `app/src/features/tutor/VoiceCallLive.tsx` and `VoiceCallLive.web.tsx` (A08, A13): read the setting, pass
+- `app/src/features/tutor/VoiceCallLive.tsx` and `VoiceCallLive.web.tsx` (A08, A13, A15): read the setting, pass
   `hints` to `useTutorSession`, subscribe to `lk.tutor.hint`, and render `TutorTranscript`. The rest of each call
   (status, mute, interrupt, end call, failures) does not change.
 - `app/src/hooks/useTutor.ts`, `app/src/api/tutor.ts` and `app/src/types/api.ts` (A03): an optional `hints` in
   `TutorSessionRequest` and a third `useTutorSession` argument, in the query key; the hook stays one-shot (A14)
   and can be held until the setting is read.
-- `app/app/(tabs)/profile.tsx` (A07): the switch and caption.
-- `app/app/(tabs)/tutor.tsx` (A08): the tip's text.
+- `app/app/(tabs)/profile.tsx` (A07): the switch and caption, shown at A1 and A2.
+- `app/app/(tabs)/tutor.tsx` (A08, A15): the tip's text.
 - `app/__tests__/web-voice-tutor.test.tsx` (A13) and `app/src/features/tutor/__tests__/voice-tutor.test.tsx`
   (A08): their LiveKit mocks get `useDataChannel`, and they mock the hints setting if needed. No case is renamed,
   removed or changed otherwise.
@@ -84,8 +87,8 @@ Today the setting, the `hints` request field, `TutorTranscript` and the subscrip
 
 ## Gate
 
-- **A16-AC-1** — The English-hints setting is the learner's stored choice, else on at A1 and off from A2 up, and a choice is kept on the device across renders. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the default-and-choice cases).
-- **A16-AC-2** — Profile shows an **English hints** switch with its caption, showing the effective value, and pressing it stores the opposite. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the profile case).
+- **A16-AC-1** — At A1 and A2 the English-hints setting is the learner's stored choice, else on at A1 and off at A2; from B1 up it is off whatever is stored; a choice is kept on the device across renders. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the default-and-choice cases).
+- **A16-AC-2** — At A1 and A2, Profile shows an **English hints** switch with its caption, showing the effective value, and pressing it stores the opposite; from B1 up, Profile shows no switch. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the profile case).
 - **A16-AC-3** — Both call components send the setting as `hints` in a single tutor session request, after the setting is read. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the session cases).
 - **A16-AC-4** — A hint received on `lk.tutor.hint` shows under the tutor line whose text is its `reply` or the start of it, in both call components, a hint before its line waits for it, a malformed message shows nothing, and without hints no hint is shown. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the transcript and data-topic cases).
 - **A16-AC-5** — The Tutor tab says English hints appear on screen and no longer says Ljilja will not switch to English. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the tutor-tab case).
@@ -99,5 +102,7 @@ Today the setting, the `hints` request field, `TutorTranscript` and the subscrip
   `LiveKitRoom`, whose room context the hook must see. The native call is not run outside jest (A08).
 - The setting is per device, not per account (B20).
 - The pairing compares text, so two tutor lines with the same text put a hint under the newer one.
-- An open spec PR for issue #81 (A15) renames the call route and edits comments in the two call components; the
-  node that merges second resolves the overlap.
+- A15 (issue #81, spec merged, node PR #86 open) moves the call route to `app/app/tutor-call.tsx`, changes
+  **Start conversation** in `app/app/(tabs)/tutor.tsx` and edits comments in the two call components, files this
+  node edits too; A16 depends on A15, so it is built on A15's result.
+- The switch is hidden from B1 up; a learner who drops back to A2 finds their stored choice again.
