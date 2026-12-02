@@ -94,19 +94,22 @@ production path.
   auth on. Set it on a public address.
 - **Lesson audio.** Once, on the host, with only Docker installed (needs
   `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in `compose/.env`). From the
-  repository root:
+  repository root (the values in `compose/.env` are written without quotes, as
+  `.env.example` has them):
   ```
+  AZURE_SPEECH_KEY="$(sed -n 's/^AZURE_SPEECH_KEY=//p' compose/.env)" \
+  AZURE_SPEECH_REGION="$(sed -n 's/^AZURE_SPEECH_REGION=//p' compose/.env)" \
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e AZURE_SPEECH_KEY="$(sed -n 's/^AZURE_SPEECH_KEY=//p' compose/.env)" \
-    -e AZURE_SPEECH_REGION="$(sed -n 's/^AZURE_SPEECH_REGION=//p' compose/.env)" \
+    -e AZURE_SPEECH_KEY -e AZURE_SPEECH_REGION \
     -v "$PWD":/work -w /work node:22 \
     sh -c 'npm ci && npm run audio -w @bosanski/content'
   ```
   It writes `<hash>.mp3` files to `content/audio-out/`, which Caddy serves at
   `https://<domain>/audio/` at once, and updates
   `content/audio-out/manifest.json` (it may also rewrite files in
-  `content/generated/`). Do not set `AZURE_TTS_VOICE` unless you mean to change
-  the voice: it changes every hash. Then, in `compose/`,
+  `content/generated/`). The command uses the default voice
+  (`bs-BA-VesnaNeural`); adding `-e AZURE_TTS_VOICE=…` changes the voice and so
+  every hash (a new file for every text). Then, in `compose/`,
   `docker compose up -d --build backend` (the backend image holds the
   manifest), and the reseed command above, which upserts each exercise's
   `audioUrl` (built from `AUDIO_BASE_URL`, `https://<domain>/audio` unless
