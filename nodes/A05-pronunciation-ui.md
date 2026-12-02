@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03 | A06 | S |
+| done | A02, A03 | A06, B18 | S |
 
 **Owns:** `app/src/features/pronunciation/`, `app/src/utils/`
 

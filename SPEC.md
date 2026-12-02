@@ -83,6 +83,11 @@ nothing is known red.
   nothing stops an empty `DOMAIN`. D08 lets `/api/*` calls with a Bearer token through to the backend, keeps
   register, login and refresh behind basic auth, guards `DOMAIN`, and has the `Images` job sign in through
   Caddy with basic auth on.
+- Every lesson's reference audio is silent. The committed manifest records only `PLACEHOLDER://` URLs; a
+  synthesis run with the Azure key records a path relative to `content/` and counts the placeholders as cached;
+  the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
+  file names, synthesizes the placeholders on a keyed run and builds the URLs from `AUDIO_BASE_URL`; D09 has the
+  compose stack serve the files at `/audio/` and documents the synthesis command.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
