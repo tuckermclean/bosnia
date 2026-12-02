@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | none | V05 | S |
+| done | none | V05, V08, V09 | S |
 
 **Owns:** `voice-agent/prompts.py`, `voice-agent/tests/`
 
