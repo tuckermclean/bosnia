@@ -399,7 +399,7 @@ describe('tutor screen error boundary', () => {
   });
   afterEach(() => errorSpy.mockRestore());
 
-  const loadScreen = () => require('../app/tutor').default as React.ComponentType;
+  const loadScreen = () => require('../app/tutor-call').default as React.ComponentType;
 
   it('renders the call when it loads and renders fine (A13-AC-5)', async () => {
     const Screen = loadScreen();

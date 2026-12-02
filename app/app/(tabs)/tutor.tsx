@@ -6,7 +6,7 @@ import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
 
 /**
  * Tab landing screen for the voice tutor. The live call itself runs as a
- * full-screen modal at the top-level `/tutor` route (see `app/tutor.tsx`) so
+ * full-screen modal at the top-level `/tutor-call` route (see `app/tutor-call.tsx`) so
  * it can hide the tab bar and own the whole screen during the call.
  */
 export default function TutorEntryScreen() {
@@ -32,7 +32,7 @@ export default function TutorEntryScreen() {
 
         <Button
           label="Start conversation"
-          onPress={() => router.push('/tutor')}
+          onPress={() => router.push('/tutor-call')}
           testID="start-tutor-button"
         />
       </View>

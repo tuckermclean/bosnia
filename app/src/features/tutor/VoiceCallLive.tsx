@@ -33,7 +33,7 @@ export interface VoiceCallProps {
  * worker (see `/voice-agent`); this component is purely the call UI.
  *
  * Only ever loaded via `React.lazy(() => import('@/features/tutor/VoiceCallLive'))`
- * from `app/tutor.tsx`, gated by `isVoiceTutorAvailable()` — see
+ * from `app/tutor-call.tsx`, gated by `isVoiceTutorAvailable()` — see
  * `src/features/tutor/availability.ts`.
  */
 export default function VoiceCallLive({ level, onEnd }: VoiceCallProps) {
