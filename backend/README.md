@@ -68,8 +68,13 @@ differs from the source checkout — see the Docker section below and the
 comment above `CONTENT_DIR` in `scripts/seed-course.ts`.
 
 `AUDIO_BASE_URL` is the address the synthesized audio files are served from:
-each exercise's `audioUrl` becomes `<AUDIO_BASE_URL>/<file name>`. Unset (or
-empty), every exercise keeps a `PLACEHOLDER://<file name>` url.
+an exercise whose manifest entry is a file name (`<hash>.mp3`, a synthesized
+text; or an older `audio-out/<hash>.mp3` path) gets
+`<AUDIO_BASE_URL>/<hash>.mp3`, trailing slashes of the setting dropped. A
+`PLACEHOLDER://` entry (a text never synthesized) stays a placeholder, and an
+absolute http(s) URL is kept. Unset or empty, every exercise keeps a
+placeholder (`PLACEHOLDER://<hash>.mp3`). The seed applies the setting when it
+runs, so a changed setting needs a reseed.
 
 ## Docker
 
