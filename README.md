@@ -61,7 +61,7 @@ curriculum seed Job, schema bootstrapping, and the JWT-secret boot guard.
 ## Single-host stack (Docker Compose)
 `compose/` runs the whole product on one machine without a cluster: Postgres,
 the backend, the voice agent and a `web` service (Caddy serving the Expo web
-export and reverse-proxying `/api` and `/health` to the backend, so the app and
+export and the lesson audio, and reverse-proxying `/api` and `/health` to the backend, so the app and
 the API share one HTTPS origin). Only Caddy publishes ports (80 and 443). The
 Kubernetes path in [`DEPLOY.md`](./DEPLOY.md) is unchanged and stays the
 production path.
@@ -92,12 +92,39 @@ production path.
   goes to the backend, which checks the token. `/health` stays open. Only
   someone with the credentials can get a token, and the app works with basic
   auth on. Set it on a public address.
+- **Lesson audio.** Once, on the host, with only Docker installed (needs
+  `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in `compose/.env`). From the
+  repository root:
+  ```
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -e AZURE_SPEECH_KEY="$(sed -n 's/^AZURE_SPEECH_KEY=//p' compose/.env)" \
+    -e AZURE_SPEECH_REGION="$(sed -n 's/^AZURE_SPEECH_REGION=//p' compose/.env)" \
+    -v "$PWD":/work -w /work node:22 \
+    sh -c 'npm ci && npm run audio -w @bosanski/content'
+  ```
+  It writes `<hash>.mp3` files to `content/audio-out/`, which Caddy serves at
+  `https://<domain>/audio/` at once, and updates
+  `content/audio-out/manifest.json` (it may also rewrite files in
+  `content/generated/`). Do not set `AZURE_TTS_VOICE` unless you mean to change
+  the voice: it changes every hash. Then, in `compose/`,
+  `docker compose up -d --build backend` (the backend image holds the
+  manifest), and the reseed command above, which upserts each exercise's
+  `audioUrl` (built from `AUDIO_BASE_URL`, `https://<domain>/audio` unless
+  `compose/.env` sets another). The `.mp3` files are ignored by git and never
+  committed; the changed manifest is yours to commit or keep, and a later
+  `git pull` can conflict with it. A second run synthesizes only the texts
+  without a file, so it is cheap; run it again after a fresh clone or
+  `git clean -fdx`, which delete the files. Check one file:
+  `curl -I https://<domain>/audio/<hash>.mp3` answers 200 with
+  `Content-Type: audio/mpeg` (add `-k` for `localhost`, and `-u user:pass` when
+  basic auth is on). Only `.mp3` paths are served; anything else under
+  `/audio/` answers 404.
 - **Known limits.** Registration is open and register, login and refresh have no
   rate limit (OD3), so with basic auth off on a public address anyone can
   register: use basic auth there; the ports Docker or Podman publishes are not
   closed by the host firewall's INPUT rules, so a firewall does not make the
-  stack private; reference audio is
-  placeholder (OD4); there are no schema migrations (OD5), so a pull that
+  stack private; reference audio is a
+  placeholder until the lesson-audio steps above are run; there are no schema migrations (OD5), so a pull that
   changes the schema needs the tables changed by hand or a fresh volume
   (`docker compose down -v` also deletes the database and the certificates);
   the voice agent exits without its LiveKit settings and is restarted in a

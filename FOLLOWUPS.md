@@ -46,10 +46,12 @@ development.
 - **All generated Bosnian content is unreviewed.** Every generated content
   record has `reviewStatus: "unreviewed"` pending native-speaker review
   before it's trusted as pedagogically/linguistically correct.
-- **Reference audio is a placeholder.** Audio URLs are `PLACEHOLDER://`
-  until an `AZURE_SPEECH_KEY` is configured and
-  `npm run audio -w @bosanski/content` is run to synthesize real reference
-  audio.
+- **Reference audio is a placeholder until synthesized.** The seed builds
+  each audio URL from `AUDIO_BASE_URL` and the manifest's file names; a text
+  with no synthesized file stays `PLACEHOLDER://`. The compose stack serves
+  the files at `/audio/` once the README's "Lesson audio" steps are run
+  (synthesis with an `AZURE_SPEECH_KEY`, backend rebuild, reseed). The
+  Kubernetes path still has no host for them.
 - **Curriculum is A1 only.** Full A1→B2 curriculum generation requires
   running the content generator with a configured LLM key; only A1 has been
   generated so far.
