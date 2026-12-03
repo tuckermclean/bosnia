@@ -13,6 +13,7 @@ export interface TutorRoomGrant {
 export interface TutorRoomMetadata {
   level?: string;
   scenario?: string;
+  hints?: boolean;
 }
 
 /** Injectable minter so the tutor route can be tested without LiveKit secrets. */
@@ -41,7 +42,7 @@ export function createLiveKitMinter(
       });
       if (missing.length > 0) throw new FeatureUnavailableError("voice tutor", missing);
       const roomService = new RoomServiceClient(toHttpUrl(url), apiKey, apiSecret);
-      if (metadata && (metadata.level || metadata.scenario)) {
+      if (metadata && (metadata.level || metadata.scenario || metadata.hints !== undefined)) {
         // Set the learner's CEFR level / role-play scenario as JSON room
         // metadata *before* minting the join token, so it's already present
         // when the voice-agent worker picks up the job for this room.

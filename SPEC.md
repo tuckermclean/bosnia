@@ -83,6 +83,10 @@ nothing is known red.
   nothing stops an empty `DOMAIN`. D08 lets `/api/*` calls with a Bearer token through to the backend, keeps
   register, login and refresh behind basic auth, guards `DOMAIN`, and has the `Images` job sign in through
   Caddy with basic auth on.
+- Register, login and refresh have no rate limit (OD3), and Fastify's `trustProxy` is off, so behind Caddy or
+  an ingress `request.ip` is the proxy's address. B19 limits the three routes per client address, trusts
+  `X-Forwarded-For` only from the proxies' addresses, and reads the limit, the window and those addresses from
+  env settings.
 - Every lesson's reference audio is silent. The committed manifest records only `PLACEHOLDER://` URLs; a
   synthesis run with the Azure key records a path relative to `content/` and counts the placeholders as cached;
   the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
@@ -95,6 +99,10 @@ nothing is known red.
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
   follow-up.
+- Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
+  choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
+  B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
+  female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
@@ -148,9 +156,10 @@ Each has a default that holds until the owner decides otherwise.
   local backend on PGlite accepts the Expo web dev server, `http://localhost:8081`. *Reason:* web first, same
   origin; dev keeps working without setup.
 - **OD3. Auth rate limits.** Register, login and refresh have none. *Default:* `@fastify/rate-limit` on those
-  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` on so the client IP comes from
-  the ingress's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the ingress's address, which
-  would limit everyone together); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
+  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` set to the proxies' addresses
+  so the client IP comes from the proxy's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the
+  ingress's address, which would limit everyone together; with every address trusted, a client could pick its
+  own key); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
   backend replicas and no shared store; a per-pod limit is coarse but needs no new infrastructure.
 - **OD4. Reference audio URLs.** `content/src/synthesize-audio.ts` emits `PLACEHOLDER://<hash>.mp3` without an
   Azure key, and with one writes a relative `audio-out/<hash>.mp3`; the seed copies the manifest's URL into

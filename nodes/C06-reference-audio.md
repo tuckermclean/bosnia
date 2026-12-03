@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | C02, C04 | B18 | S |
+| done | C02, C04 | B18, C09 | S |
 
 **Owns:** `content/src/synthesize-audio.ts`, `content/test/synthesize-audio.test.ts`
 
