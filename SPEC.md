@@ -83,6 +83,10 @@ nothing is known red.
   nothing stops an empty `DOMAIN`. D08 lets `/api/*` calls with a Bearer token through to the backend, keeps
   register, login and refresh behind basic auth, guards `DOMAIN`, and has the `Images` job sign in through
   Caddy with basic auth on.
+- Register, login and refresh have no rate limit (OD3), and Fastify's `trustProxy` is off, so behind Caddy or
+  an ingress `request.ip` is the proxy's address. B19 limits the three routes per client address, trusts
+  `X-Forwarded-For` only from the proxies' addresses, and reads the limit, the window and those addresses from
+  env settings.
 - Every lesson's reference audio is silent. The committed manifest records only `PLACEHOLDER://` URLs; a
   synthesis run with the Azure key records a path relative to `content/` and counts the placeholders as cached;
   the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
@@ -152,9 +156,10 @@ Each has a default that holds until the owner decides otherwise.
   local backend on PGlite accepts the Expo web dev server, `http://localhost:8081`. *Reason:* web first, same
   origin; dev keeps working without setup.
 - **OD3. Auth rate limits.** Register, login and refresh have none. *Default:* `@fastify/rate-limit` on those
-  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` on so the client IP comes from
-  the ingress's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the ingress's address, which
-  would limit everyone together); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
+  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` set to the proxies' addresses
+  so the client IP comes from the proxy's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the
+  ingress's address, which would limit everyone together; with every address trusted, a client could pick its
+  own key); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
   backend replicas and no shared store; a per-pod limit is coarse but needs no new infrastructure.
 - **OD4. Reference audio URLs.** `content/src/synthesize-audio.ts` emits `PLACEHOLDER://<hash>.mp3` without an
   Azure key, and with one writes a relative `audio-out/<hash>.mp3`; the seed copies the manifest's URL into
