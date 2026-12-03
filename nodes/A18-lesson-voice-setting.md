@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A04, A05, A06, A07, B18 | none | M |
+| now | A03, A04, A05, A06, A07, B18 | A19, A20 | M |
 
 **Owns:** `app/__tests__/lesson-voice.test.tsx`
 **Resolves:** #84

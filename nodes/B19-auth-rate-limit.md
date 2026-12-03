@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B02, B05, B10, B01, R01, R02, D04, D07 | B21 | S |
+| now | B02, B05, B10, B01, R01, R02, D04, D07 | B21, B25 | S |
 
 **Owns:** `backend/test/auth-rate-limit.test.ts`
 **Resolves:** #74

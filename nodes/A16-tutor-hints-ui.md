@@ -81,8 +81,11 @@ Today the setting, the `hints` request field, `TutorTranscript` and the subscrip
 - `app/app/(tabs)/profile.tsx` (A07): the switch and caption, shown at A1 and A2.
 - `app/app/(tabs)/tutor.tsx` (A08, A15): the tip's text.
 - `app/__tests__/web-voice-tutor.test.tsx` (A13) and `app/src/features/tutor/__tests__/voice-tutor.test.tsx`
-  (A08): their LiveKit mocks get `useDataChannel`, and they mock the hints setting if needed. No case is renamed,
-  removed or changed otherwise.
+  (A08): their LiveKit mocks get `useDataChannel`, and they mock the hints setting if needed. The session-level
+  assertions, `toHaveBeenCalledWith('B1')` in A13-AC-1's "requests the session for the level it is given" and
+  A08-AC-6's "requests a session for the level it is given", are relaxed to check only the level argument (the
+  hook now also gets `scenario` and `hints`); the owner approved this change to the two frozen lines (issue #82).
+  No case is renamed, removed or changed otherwise.
 - `app/__tests__/tutor-hints.test.tsx`: new, the cases above.
 
 ## Gate
@@ -92,7 +95,7 @@ Today the setting, the `hints` request field, `TutorTranscript` and the subscrip
 - **A16-AC-3** — Both call components send the setting as `hints` in a single tutor session request, after the setting is read. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the session cases).
 - **A16-AC-4** — A hint received on `lk.tutor.hint` shows under the tutor line whose text is its `reply` or the start of it, in both call components, a hint before its line waits for it, a malformed message shows nothing, and without hints no hint is shown. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the transcript and data-topic cases).
 - **A16-AC-5** — The Tutor tab says English hints appear on screen and no longer says Ljilja will not switch to English. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/tutor-hints.test.tsx)` (the tutor-tab case).
-- **A16-AC-6** — The call's, the web call's and the session hook's existing tests pass with at most their mocks extended, and the app typecheck passes. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath src/features/tutor/__tests__/voice-tutor.test.tsx __tests__/web-voice-tutor.test.tsx __tests__/tutor-session.test.tsx __tests__/routes-folder.test.ts)`, the reviewer reads those test files' diffs, `(cd app && npx tsc --noEmit)` and CI's app job.
+- **A16-AC-6** — The call's, the web call's and the session hook's existing tests pass with at most their mocks extended and the session-level assertions of A08-AC-6 (`voice-tutor.test.tsx`) and A13-AC-1 (`web-voice-tutor.test.tsx`) relaxed to check only the level argument, and the app typecheck passes. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath src/features/tutor/__tests__/voice-tutor.test.tsx __tests__/web-voice-tutor.test.tsx __tests__/tutor-session.test.tsx __tests__/routes-folder.test.ts)`, the reviewer reads those test files' diffs, `(cd app && npx tsc --noEmit)` and CI's app job.
 
 ## Risks
 

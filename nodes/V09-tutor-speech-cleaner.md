@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V02, V05 | V10, V13 | M |
+| now | V02, V05 | V10, V11, V13 | M |
 
 **Owns:** `voice-agent/speech_text.py`
 **Resolves:** #82
