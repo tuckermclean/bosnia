@@ -222,4 +222,46 @@ describe("C09: lesson audio in a list of voices", () => {
       }
     }
   });
+
+  describe("added after review", () => {
+    it("C09-AC-2: with a first voice that is not the default, every audioHash is the first voice's", async () => {
+      const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+      const { skillFilePath } = await import("../src/paths.js");
+      const { fetchImpl } = makeFetch();
+
+      await synthesizeAudio(withVoices([GORAN, VESNA], { ...keyed, fetchImpl }));
+
+      const updated: Skill = JSON.parse(await readFile(skillFilePath(sampleSkill.id), "utf-8"));
+      expect(updated.vocab.map((v) => v.audioHash)).toEqual(["zdravo", "hvala"].map((t) => contentHash(t, GORAN)));
+      const ex = updated.lessons[0]!.exercises[0] as { audioHash?: string };
+      expect(ex.audioHash).toBe(contentHash("Laku noć", GORAN));
+    });
+
+    it("C09-AC-5: repeats in AZURE_TTS_VOICES are dropped, not counted as cached", async () => {
+      process.env.AZURE_TTS_VOICES = ` ${VESNA} , ${GORAN},,${VESNA}`;
+      const { synthesizeAudio } = await import("../src/synthesize-audio.js");
+      const { fetchImpl } = makeFetch();
+
+      const result = await synthesizeAudio({ ...keyed, fetchImpl });
+
+      expect(result.synthesized).toBe(texts.length * 2);
+      expect(result.cached).toBe(0);
+    });
+
+    it("C09-AC-6: a dry run does not adopt a file already in the audio folder, it records the placeholder", async () => {
+      const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+      const { AUDIO_DIR } = await import("../src/paths.js");
+      await mkdir(AUDIO_DIR, { recursive: true });
+      const present = contentHash("hvala", GORAN);
+      await writeFile(path.join(AUDIO_DIR, `${present}.mp3`), Buffer.from([42]));
+      const { requests, fetchImpl } = makeFetch();
+
+      await synthesizeAudio(withVoices([VESNA, GORAN], { fetchImpl }));
+
+      expect(requests).toHaveLength(0);
+      const recorded = await readManifest();
+      expect(recorded[present]).toEqual({ url: `PLACEHOLDER://${present}.mp3`, text: "hvala", voice: GORAN });
+      expect(Object.keys(recorded)).toHaveLength(texts.length * 2);
+    });
+  });
 });
