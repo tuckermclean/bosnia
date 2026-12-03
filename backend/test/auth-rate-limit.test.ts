@@ -240,6 +240,7 @@ describe("The server's options", () => {
     expect(serverOptions(defaults)).toEqual({
       logger: appModule.SERVER_LOGGER,
       authRateLimit: { max: 10, timeWindowMs: 60000 },
+      translateRateLimit: { max: 30, timeWindowMs: 60000 },
       trustProxy: ["uniquelocal"],
     });
   });

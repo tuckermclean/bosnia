@@ -240,6 +240,18 @@ nodes:
     track: now
     owns: ["backend/test/seed-audio-voices.test.ts"]
     summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
+  - id: B23
+    name: seed-word-audio
+    deps: [B06, B18, B03, B22]
+    track: now
+    owns: ["backend/test/seed-word-audio.test.ts"]
+    summary: "The seed gives each multiple-choice, word-bank and match-pairs exercise a wordAudio list, one {text, audio: [{voice, url}]} per Bosnian string of its payload whose exact text has a manifest entry (the prompt, the choices unless the direction is bs->en, a word bank's answer, each pair's bs), each voice's URL built by B18's rule and placeholders kept, so the app can play every recorded Bosnian word."
+  - id: B24
+    name: login-password-any-length
+    deps: [B05, B10]
+    track: now
+    owns: ["backend/test/login-password-length.test.ts"]
+    summary: "Login accepts a password of any length from 1 to 256 characters, so a short or wrong password is answered 401 \"Invalid email or password\" after the same Argon2 verify, and the 8-character rule stays on register only."
   - id: B25
     name: cors-allowlist
     deps: [B02, B10, B19, R02, D04, D07]
@@ -362,6 +374,24 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-voice.test.tsx"]
     summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
+  - id: A19
+    name: lesson-autoplay
+    deps: [A04, A05, A06, A07, A18]
+    track: now
+    owns: ["app/__tests__/lesson-autoplay.test.tsx"]
+    summary: "A Play audio automatically switch in Profile's Settings section (on by default, kept on the device through deviceSettings) has listen-and-choose and speak exercises play their phrase once when they open, in the chosen lesson voice, and listen-and-choose play it again after Check; with the switch off nothing plays by itself, and on web an autoplay the browser has not allowed, or refuses, leaves the play button working with no error logged."
+  - id: A20
+    name: lesson-word-audio
+    deps: [A03, A05, A06, A18, A19]
+    track: now
+    owns: ["app/__tests__/lesson-word-audio.test.tsx"]
+    summary: "Every Bosnian string of a multiple-choice, word-bank or match-pairs exercise with a playable wordAudio entry gets a speaker that plays it in the lesson voice without changing the answer (the prompt, the choices, each tile, each Bosnian card, and a word bank's answer after Check), a string without one gets none, and after Check the correct answer plays once when it has a recording, unless Play audio automatically is off."
+  - id: A21
+    name: auth-form-messages
+    deps: [A03, A04]
+    track: now
+    owns: ["app/__tests__/auth-form-messages.test.tsx"]
+    summary: "Sign in answers a 400 with \"Check your email and password.\" and sign up with what is wrong, read from the 400's issue paths (an invalid email, a password under 8 characters), so neither screen ever shows the bare \"Validation error\"."
   - id: V01
     name: voice-package
     deps: []
@@ -429,6 +459,12 @@ nodes:
     track: now
     owns: ["voice-agent/session_options.py"]
     summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and, when a tutor reply is added to the conversation (played, not a discarded preemptive one), publishes each of its hints as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the messages are a pure module with keyless tests."
+  - id: V11
+    name: served-llm-model
+    deps: [V01, V02, V03, V05, V08, V09, D03, D07]
+    track: now
+    owns: ["voice-agent/model_check.py"]
+    summary: "The voice agent's default GROQ_LLM_MODEL becomes openai/gpt-oss-120b (llama-3.3-70b-versatile is no longer served), every file that named the old default names the new one, and a worker started with start, dev, console or connect exits non-zero, naming the setting, before it registers when a key is missing or rejected or a selected model is not in its provider's model list, checked by a pure module (model_check.py) whose request sends a User-Agent and treats Cloudflare's 403 as unavailable (a warning, the worker starts), with keyless tests on a fake model list and a patched urlopen."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]
