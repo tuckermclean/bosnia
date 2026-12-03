@@ -19,11 +19,13 @@ From each reply it removes:
 
 Runs of spaces are collapsed and the result is trimmed. Text arrives in chunks,
 so ``ReplyCleaner`` lets text out only up to the last sentence end that is not
-inside an open marker or parenthesis, and holds the rest. It keeps what it let
-out, so a later parenthesis or repeated sentence can be compared with it. The
-output for a reply is the same whatever the chunk boundaries, and
-``clean_reply`` runs the same code (one push and a flush), so the two cannot
-diverge.
+inside a marker or parenthesis, and holds the rest. It cuts the reply at every
+such sentence end, each decided by the text up to it and one character after,
+and cleans the pieces in order, so the pieces, and the output, are the same
+whatever the chunk boundaries. It keeps the cleaned text it has seen (before
+the sentence filters), so a later parenthesis can be compared with it, and the
+last sentence, so a repeat can be dropped. ``clean_reply`` runs the same code
+(one push and a flush).
 """
 
 from __future__ import annotations
@@ -66,9 +68,13 @@ let's yes
 """.split())
 
 _WORD_RE = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
-_MARKER_OPEN_RE = re.compile(r"\[\[\s*en\s*:", re.IGNORECASE)
-_HINT_RE = re.compile(r"\[\[\s*en\s*:(.*?)\]\]", re.IGNORECASE | re.DOTALL)
-_UNCLOSED_HINT_RE = re.compile(r"\[\[\s*en\s*:(.*)\Z", re.IGNORECASE | re.DOTALL)
+# A marker opener. Its spaces never include a newline, so an opener can never
+# straddle a sentence end: whether a sentence end is inside a marker is known
+# from the text up to it.
+_OPEN = r"\[\[[ \t]*en[ \t]*:"
+_MARKER_OPEN_RE = re.compile(_OPEN, re.IGNORECASE)
+_HINT_RE = re.compile(_OPEN + r"(.*?)\]\]", re.IGNORECASE | re.DOTALL)
+_UNCLOSED_HINT_RE = re.compile(_OPEN + r"(.*)\Z", re.IGNORECASE | re.DOTALL)
 _PAREN_RE = re.compile(r"\(([^()]*)\)")
 _LIST_RE = re.compile(r"^[ \t]*(?:[-*•]|\d+\.)[ \t]+", re.MULTILINE)
 _HEADING_RE = re.compile(r"^[ \t]*#+[ \t]*", re.MULTILINE)
@@ -78,6 +84,11 @@ _SPACE_BEFORE_PUNCT_RE = re.compile(r"(?<=[^\W_])[ \t]+(?=[.,!?;:…])")
 _BOUNDARY_RE = re.compile(r"[.!?…]+(?=\s)|(?=\n)")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
 _LINE_NUMBER_RE = re.compile(r"\n[ \t]*\d+\Z")
+_SPACE_RE = re.compile(r"\s")
+# Stands for a removed hint until the line-start marks are decided, so that a
+# hint is not blank space there ("[[en: …]] 5. lekcija" keeps its "5.").
+_HINT_MARK = ""
+_MASK = "\0"
 
 
 class CleanedReply(NamedTuple):
@@ -101,6 +112,49 @@ def _is_english(sentence: str) -> bool:
     return english >= 2 and english * 2 >= len(words)
 
 
+def _cuts(text: str, lead: str) -> list:
+    """The safe sentence ends in ``text``, as indexes into it.
+
+    A safe sentence end is one outside any marker (closed or open) and
+    outside any parenthesis, and not the "1." of a list mark at the start of a
+    line. ``lead`` is "\n" when ``text`` starts a line. Each end is decided by
+    the text up to it and the one character after it, so the ends of a reply
+    are the same whatever its chunks.
+    """
+    masked = list(text)
+    pos = 0
+    for m in _HINT_RE.finditer(text):
+        masked[m.start():m.end()] = _MASK * (m.end() - m.start())
+        pos = m.end()
+    opener = _MARKER_OPEN_RE.search(text, pos)
+    if opener is not None:
+        masked[opener.start():] = _MASK * (len(text) - opener.start())
+    masked = "".join(masked)
+    depth_at = [0] * (len(masked) + 1)
+    depth = 0
+    for i, ch in enumerate(masked):
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+        depth_at[i + 1] = depth
+    cuts = []
+    for m in _BOUNDARY_RE.finditer(masked):
+        p = m.end()
+        if p == 0 or depth_at[p]:
+            continue
+        if (
+            m.group() == "."
+            and masked[p] in " \t"
+            and _LINE_NUMBER_RE.search(lead + masked[:m.start()])
+        ):
+            continue  # the "1." of a list mark
+        if cuts and cuts[-1] == p:
+            continue
+        cuts.append(p)
+    return cuts
+
+
 class ReplyCleaner:
     """Clean one reply from a stream of chunks.
 
@@ -108,82 +162,56 @@ class ReplyCleaner:
     ``flush()`` the rest at the end of the reply. ``hints`` and
     ``dropped_english`` grow as the reply is processed. Use one cleaner per
     reply.
+
+    The raw reply is cut at every safe sentence end (see ``_cuts``) and each
+    piece between two ends is cleaned in order by ``_process``. The ends do not
+    depend on the chunks, so neither do the pieces nor the result.
     """
 
     def __init__(self) -> None:
         self.hints: list = []
         self.dropped_english: list = []
-        self._buf = ""
-        self._emitted = ""  # cleaned text let out so far
+        self._buf = ""  # raw text after the last cut
+        self._lead = "\n"  # "\n" when the held text starts a line
+        self._history = ""  # key of the cleaned text before the sentence filters
         self._prev_sentence = ""  # key of the sentence right before
-        self._line_start = True  # the held text starts a line
+        self._emitted = False
 
     def push(self, chunk: str) -> str:
-        self._buf += chunk
-        cut = self._safe_cut()
-        if cut <= 0:
+        if not chunk:
             return ""
-        segment, self._buf = self._buf[:cut], self._buf[cut:]
-        return self._process(segment, final=False)
+        self._buf += chunk
+        # A new sentence end needs a whitespace character after it.
+        if not _SPACE_RE.search(chunk):
+            return ""
+        out = []
+        start = 0
+        for p in _cuts(self._buf, self._lead):
+            out.append(self._process(self._buf[start:p], final=False))
+            start = p
+        self._buf = self._buf[start:]
+        return "".join(out)
 
     def flush(self) -> str:
         segment, self._buf = self._buf, ""
         return self._process(segment, final=True)
 
-    def _safe_cut(self) -> int:
-        """Index of the last sentence end outside any marker or bracket."""
-        buf = self._buf
-        limit = len(buf)
-        masked = list(buf)
-        pos = 0
-        for m in _HINT_RE.finditer(buf):
-            for i in range(m.start(), m.end()):
-                masked[i] = "\0"
-            pos = m.end()
-        open_marker = _MARKER_OPEN_RE.search(buf, pos)
-        if open_marker is not None:
-            limit = open_marker.start()
-        # A "[" that may still become a marker.
-        if limit == len(buf) and buf.endswith("["):
-            limit -= 1
-        masked = "".join(masked)
-        depth_at = [0] * (limit + 1)
-        depth = 0
-        for i in range(limit):
-            ch = masked[i]
-            if ch == "(":
-                depth += 1
-            elif ch == ")" and depth:
-                depth -= 1
-            depth_at[i + 1] = depth
-        cut = 0
-        lead = "\n" if self._line_start else "x"
-        for m in _BOUNDARY_RE.finditer(masked, 0, limit):
-            if depth_at[m.end()]:
-                continue  # inside a parenthesis
-            if masked[m.start():m.end()].startswith(".") and _LINE_NUMBER_RE.search(
-                lead + masked[:m.start()]
-            ):
-                continue  # "1." of a list marker
-            cut = m.end()
-        return cut
-
     def _process(self, segment: str, final: bool) -> str:
-        line_start = self._line_start
+        lead = self._lead
         if segment:
-            self._line_start = segment.endswith("\n")
+            self._lead = "\n" if segment.endswith("\n") else "x"
         # 1. hints
         def take(m):
             self.hints.append(m.group(1).strip())
-            return " "
+            return _HINT_MARK
         text = _HINT_RE.sub(take, segment)
         if final:
             text = _UNCLOSED_HINT_RE.sub(take, text)
         # 2. markdown
-        text = ("\n" if line_start else "x") + text
+        text = lead + text
         text = _LIST_RE.sub("", text)
         text = _HEADING_RE.sub("", text)
-        text = text[1:]
+        text = text[1:].replace(_HINT_MARK, " ")
         text = _EMPHASIS_RE.sub("", text)
         # 3. parentheses, compared with the cleaned text before them
         text = self._parentheses(text)
@@ -191,6 +219,7 @@ class ReplyCleaner:
         while "[[" in text or "]]" in text:  # stray marker brackets
             text = text.replace("[[", "").replace("]]", "")
         text = _SPACE_BEFORE_PUNCT_RE.sub("", text)
+        self._history += _key(text)
         # 4. sentences: repeats and English
         kept = []
         for line in text.split("\n"):
@@ -210,7 +239,8 @@ class ReplyCleaner:
         out = " ".join(kept)
         if out and self._emitted:
             out = " " + out
-        self._emitted += out
+        if out:
+            self._emitted = True
         return out
 
     def _parentheses(self, text: str) -> str:
@@ -225,8 +255,9 @@ class ReplyCleaner:
         for m in _PAREN_RE.finditer(text):
             before = result + text[pos:m.start()]
             inner = m.group(1)
-            if _key(inner) and _key(self._emitted + before).endswith(_key(inner)):
-                result = before.rstrip()
+            key = _key(inner)
+            if key and (self._history + _key(before)).endswith(key):
+                result = before + " "  # removed; a space keeps words apart
             else:
                 result = before + inner
             pos = m.end()
