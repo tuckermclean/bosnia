@@ -224,7 +224,7 @@ nodes:
     summary: "POST /api/tutor/session accepts an optional boolean hints, the learner's English-hints setting, and puts it in the LiveKit room metadata next to the level and scenario for the voice agent; a request without it keeps today's metadata, and a non-boolean value is a 400."
   - id: B21
     name: tutor-translate
-    deps: [B02, B04, B09, B10, B20, R02]
+    deps: [B02, B04, B09, B10, B19, B20, R02]
     track: now
     owns: ["backend/test/tutor-translate.test.ts"]
     summary: "POST /api/tutor/translate, signed in and limited per user with @fastify/rate-limit as B19 registers it, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503 when translating (the app still boots without it), a provider failure a 502, and the backend tests use a fake."
