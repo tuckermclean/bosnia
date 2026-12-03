@@ -57,15 +57,18 @@ exercise (en->bs) with prompt `Kako se kaže 'hello'?` and choices `zdravo`, `mo
   prompts, `molim`, `dobar dan`, `Koliko`, `košta`, `je`, `Koliko košta` and `jedan`. It has no entry whose text is
   `thank you`, `please`, `hello` or `one`, nor any other exercise's `prompt` or `promptEn`. Each text is requested
   once per voice (the SSML names the voice), even `zdravo`, which is a vocab item, a choice and a pair's `bs`, and
-  each `<hash>.mp3` is written.
+  each `<hash>.mp3` is written. The skill holds 15 string occurrences, 13 distinct texts: the run makes 26 requests
+  and returns `synthesized` 26 and `cached` 4 (`zdravo` again as a choice and as a pair, in both voices).
 - **Exact text.** `Koliko košta` and `Koliko košta?` each have their own entries, in both voices, with those exact
   texts.
 - **`audioHash`.** The vocab items and the `speak` exercise have `audioHash` equal to
   `contentHash(text, "bs-BA-VesnaNeural")`; the multiple-choice, word-bank and match-pairs exercises have no
   `audioHash` field.
-- **Rerun.** A second keyed run sends no request and counts every text and voice as cached.
-- **Dry run.** Without the key and region, a run sends no request and records a `PLACEHOLDER://<hash>.mp3` entry for
-  each of the strings above in each voice.
+- **Rerun.** A second keyed run makes 0 requests and returns `synthesized` 0 and `cached` 30 (15 occurrences × 2
+  voices, repeats included).
+- **Dry run.** Without the key and region, a run over an empty manifest sends no request, records a
+  `PLACEHOLDER://<hash>.mp3` entry for each of the strings above in each voice and returns `synthesized` 26 and
+  `cached` 4.
 
 The test fails on `main`: the run records only the vocab items and target phrases.
 
@@ -92,11 +95,11 @@ The test fails on `main`: the run records only the vocab items and target phrase
 ## Gate
 
 - **C10-AC-1** — A keyed run with the voices Vesna and Goran records a `{url: "<hash>.mp3", text, voice}` entry in each voice for each multiple-choice prompt, each multiple-choice choice unless the direction is `bs->en`, each word-bank tile and answer and each match pair's `bs`, and for no pair's `en`, no `bs->en` choice and no other prompt. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the every string, every voice case).
-- **C10-AC-2** — Each text is requested once per voice in a run, however many vocab items and exercises carry it, and its `<hash>.mp3` is written. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the every string, every voice case).
+- **C10-AC-2** — Each text is requested once per voice in a run, however many vocab items and exercises carry it, and its `<hash>.mp3` is written; on the test's skill (15 string occurrences, 13 distinct texts) the first keyed run makes 26 requests and returns `synthesized` 26 and `cached` 4. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the every string, every voice case).
 - **C10-AC-3** — A string is recorded with its exact text: one that differs from another text only in case or punctuation gets its own entries. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the exact text case).
 - **C10-AC-4** — The vocab items and the `listen_choose` and `speak` exercises keep the first voice's `audioHash`; the multiple-choice, word-bank and match-pairs exercises get none. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the audioHash case).
-- **C10-AC-5** — A second keyed run sends no request and counts every text and voice as cached. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the rerun case).
-- **C10-AC-6** — A run without the key and region sends no request and records a `PLACEHOLDER://<hash>.mp3` entry in each voice for each of these strings. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the dry run case).
+- **C10-AC-5** — A second keyed run makes 0 requests and returns `synthesized` 0 and `cached` 30 on the test's skill (15 string occurrences × 2 voices, repeats included). *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the rerun case).
+- **C10-AC-6** — A run without the key and region over an empty manifest sends no request, records a `PLACEHOLDER://<hash>.mp3` entry in each voice for each of these strings and returns `synthesized` 26 and `cached` 4 on the test's skill. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the dry run case).
 - **C10-AC-7** — `content/README.md`'s `npm run audio` row and the header comment of `content/src/synthesize-audio.ts` list the texts the run records, as the code does. *Verify:* the reviewer reads the two against `content/src/synthesize-audio.ts`.
 - **C10-AC-8** — C06's `content/test/synthesize-audio.test.ts` and C09's `content/test/audio-voices.test.ts` pass unchanged, and B18's `content/test/audio-file-names.test.ts` passes with only the lines named in Changes changed, under the owner's `Frozen lines approved at <head>` in the PR; `content/src/schema.ts`, `backend/`, `app/`, `voice-agent/` and the out-of-scope folders are unchanged; the four `CI` jobs and the content typecheck pass. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/synthesize-audio.test.ts test/audio-file-names.test.ts test/audio-voices.test.ts`; the reviewer diffs those paths with `main` (for `audio-file-names.test.ts`, only the lines of Changes, and the approval is in the PR); CI's evidence in the PR.
 
