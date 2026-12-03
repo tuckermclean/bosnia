@@ -32,16 +32,16 @@ import re
 from typing import NamedTuple
 
 # Common English words. A word that is also a common Bosnian word is left out
-# on purpose (a, i, to, on, ne, da, je, se, ti, ja, mi, pa, sad, hotel, super,
+# on purpose (one, same, ten, as, go, be, or, are, at, a, i, to, on, ne, da, je, se, ti, ja, mi, pa, sad, hotel, super,
 # ok, no, so, do, me, let, most, more, put, red, sit, van ...), so that a
 # Bosnian sentence with a loanword is never taken for English.
 ENGLISH_WORDS = frozenset("""
-the and but or if then than because of in at by for from with about into over
-under between through up down out off again further once as is am are was were
-be been being have has had having does did doing will would shall should can
+the and but if then than because of in by for from with about into over
+under between through up down out off again further once is am was were
+been being have has had having does did doing will would shall should can
 could may might must it its he him his she her hers we us our ours they them
 their theirs you your yours this that these those what which who whom whose
-when where why how all any both each few other some such only own same too
+when where why how all any both each few other some such only own too
 very just also not nor don't doesn't didn't isn't aren't wasn't weren't won't
 wouldn't can't couldn't shouldn't haven't hasn't hadn't i'm i'll i've i'd
 you're you'll you've you'd he's she's it's we're we'll we've they're they'll
@@ -53,10 +53,10 @@ try say said speak speaking talk tell ask answer repeat listen hear
 read write learn learning practice practise lesson word words sentence
 sentences question questions mean means meaning translate translation
 english language name names call called your
-want need know think like love help give take make go going come get got see
+want need know think like love help give take make going come get got see
 look find use used say show start begin finish
 please correct wrong right understand understood sure maybe
-one two three four five six seven eight nine ten first second third
+two three four five six seven eight nine first second third
 little much many more less lot lots big small new old long short
 really actually probably already still even
 my myself yourself himself herself ourselves themselves
@@ -72,11 +72,12 @@ _UNCLOSED_HINT_RE = re.compile(r"\[\[\s*en\s*:(.*)\Z", re.IGNORECASE | re.DOTALL
 _PAREN_RE = re.compile(r"\(([^()]*)\)")
 _LIST_RE = re.compile(r"^[ \t]*(?:[-*•]|\d+\.)[ \t]+", re.MULTILINE)
 _HEADING_RE = re.compile(r"^[ \t]*#+[ \t]*", re.MULTILINE)
-_EMPHASIS_RE = re.compile(r"\*+|__+|_|`+")
+_EMPHASIS_RE = re.compile(r"\*+|__+|(?<!\w)_|_(?!\w)|`+")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+(?=[.,!?;:…])")
 # A sentence end: end punctuation followed by whitespace, or a newline.
 _BOUNDARY_RE = re.compile(r"[.!?…]+(?=\s)|(?=\n)")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
-_LINE_NUMBER_RE = re.compile(r"(?:\A|\n)[ \t]*\d+\Z")
+_LINE_NUMBER_RE = re.compile(r"\n[ \t]*\d+\Z")
 
 
 class CleanedReply(NamedTuple):
@@ -130,37 +131,41 @@ class ReplyCleaner:
         return self._process(segment, final=True)
 
     def _safe_cut(self) -> int:
-        """Index of the last sentence end outside an open marker or bracket."""
+        """Index of the last sentence end outside any marker or bracket."""
         buf = self._buf
         limit = len(buf)
-        marker = None
-        for m in _MARKER_OPEN_RE.finditer(buf):
-            if buf.find("]]", m.end()) < 0:
-                marker = m.start()
-                break
-        if marker is not None:
-            limit = marker
+        masked = list(buf)
+        pos = 0
+        for m in _HINT_RE.finditer(buf):
+            for i in range(m.start(), m.end()):
+                masked[i] = "\0"
+            pos = m.end()
+        open_marker = _MARKER_OPEN_RE.search(buf, pos)
+        if open_marker is not None:
+            limit = open_marker.start()
         # A "[" that may still become a marker.
         if limit == len(buf) and buf.endswith("["):
             limit -= 1
-        depth, paren = 0, None
-        for i, ch in enumerate(buf[:limit]):
+        masked = "".join(masked)
+        depth_at = [0] * (limit + 1)
+        depth = 0
+        for i in range(limit):
+            ch = masked[i]
             if ch == "(":
-                if depth == 0:
-                    paren = i
                 depth += 1
             elif ch == ")" and depth:
                 depth -= 1
-        if depth:
-            limit = paren
+            depth_at[i + 1] = depth
         cut = 0
-        for m in _BOUNDARY_RE.finditer(buf, 0, limit):
-            if buf[m.start():m.end()].startswith(".") and _LINE_NUMBER_RE.search(
-                buf[:m.start()]
+        lead = "\n" if self._line_start else "x"
+        for m in _BOUNDARY_RE.finditer(masked, 0, limit):
+            if depth_at[m.end()]:
+                continue  # inside a parenthesis
+            if masked[m.start():m.end()].startswith(".") and _LINE_NUMBER_RE.search(
+                lead + masked[:m.start()]
             ):
                 continue  # "1." of a list marker
-            if m.end() <= limit:
-                cut = m.end()
+            cut = m.end()
         return cut
 
     def _process(self, segment: str, final: bool) -> str:
@@ -170,20 +175,19 @@ class ReplyCleaner:
         # 1. hints
         def take(m):
             self.hints.append(m.group(1).strip())
-            return ""
+            return " "
         text = _HINT_RE.sub(take, segment)
         if final:
             text = _UNCLOSED_HINT_RE.sub(take, text)
         # 2. markdown
-        if line_start:
-            text = "\n" + text
+        text = ("\n" if line_start else "x") + text
         text = _LIST_RE.sub("", text)
         text = _HEADING_RE.sub("", text)
-        if line_start:
-            text = text[1:] if text.startswith("\n") else text
+        text = text[1:]
         text = _EMPHASIS_RE.sub("", text)
         # 3. parentheses, compared with the cleaned text before them
         text = self._parentheses(text)
+        text = _SPACE_BEFORE_PUNCT_RE.sub("", text)
         if final:
             text = text.replace("(", "").replace(")", "")
         # 4. sentences: repeats and English
