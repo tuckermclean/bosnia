@@ -408,5 +408,44 @@ class SecondRedStreamingTests(unittest.TestCase):
         self.assertIn("Kako si?", whole.speech)
 
 
+MORE_FINE_START = ["More je more.", "Fine stvari i more.", "Start je fine."]
+NESTED_PAREN_CASES = [
+    ("Ja sam (iz (Mostara)). Dobro.", "Ja sam iz Mostara. Dobro."),
+    ("Ja sam (iz (Mostara)).", "Ja sam iz Mostara."),
+]
+SPACE_BOUNDARY = "Da. ... Ne."
+
+
+class ThirdRedTests(unittest.TestCase):
+    def test_ac3_more_fine_start_are_bosnian(self):
+        st = _st()
+        for text in MORE_FINE_START:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, text)
+                self.assertEqual(list(r.dropped_english), [])
+
+    def test_ac1_nested_parentheses_lose_all_brackets(self):
+        st = _st()
+        for text, speech in NESTED_PAREN_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertNotIn("(", r.speech)
+                self.assertNotIn(")", r.speech)
+                self.assertEqual(_norm(r.speech), speech)
+
+    def test_ac4_third_cases_stream_like_whole_reply(self):
+        st = _st()
+        texts = [SPACE_BOUNDARY] + [t for t, _ in NESTED_PAREN_CASES] + MORE_FINE_START
+        for text in texts:
+            whole = st.clean_reply(text)
+            splits = [[text[:i], text[i:]] for i in range(len(text) + 1)]
+            for chunks in splits + [list(text)]:
+                with self.subTest(text=text, chunks=chunks):
+                    total, rc = _stream(st, chunks)
+                    self.assertEqual(_norm(total), _norm(whole.speech))
+                    self.assertEqual(list(rc.hints), list(whole.hints))
+
+
 if __name__ == "__main__":
     unittest.main()
