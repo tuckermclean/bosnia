@@ -99,6 +99,10 @@ nothing is known red.
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
   follow-up.
+- Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
+  choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
+  B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
+  female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
