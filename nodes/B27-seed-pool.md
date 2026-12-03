@@ -34,8 +34,10 @@ assembler (B30) and learner memory (B29) work on pool items, so the database nee
   in the nearest earlier skill in course order (units, then skills, as they stand in `course.json`). A text found
   nowhere is left out; the ids keep the order of the texts, without repeats.
 - **Audio by text.** An item's `audio` is ordered as B22 orders an exercise's voices: the entry of the item's
-  `audioHash` first when it has one with a manifest entry, then every other manifest entry whose `text` is exactly the
-  item's `bs`, by voice id (without an `audioHash` entry, all of those, by voice id). Each url is built by B18's rule
+  `audioHash` first when it has one with a manifest entry, then the other voices' entries for that text (manifest
+  entries whose `text` is exactly the item's `bs` and whose `voice` is another), by voice id, as B22 does; other
+  entries of the first entry's voice are left out. Without an `audioHash` entry, the entries whose `text` is exactly
+  the item's `bs`, the first of each voice in the manifest's order, by voice id. Each url is built by B18's rule
   (`AUDIO_BASE_URL`, placeholders kept); an item with none gets `[]`. Instructions get `[]`. So `audioUrl` and A18's
   alternation pick the same voice for a text in a lesson and in a session.
 - **What stays.** The returned counts of units, skills, lessons and exercises, and their rows, are as before;
@@ -55,9 +57,10 @@ course and manifest).
 - **Sentence words.** A sentence listing a word of its skill and one of the earlier skill gets both pool ids; a
   text that differs from a vocab item by case and a trailing `!` names it; a text in both its own and an earlier
   skill resolves to its own; a text found nowhere is left out.
-- **Audio.** An item whose `audioHash` is Goran's entry, with a Vesna entry for its exact text, gets Goran then
-  Vesna; an item without an `audioHash` gets both by voice id; B18's URLs under a base and placeholders without
-  one; an item whose text differs by case gets `[]`.
+- **Audio.** An item whose `audioHash` is Goran's entry, with a Vesna entry and a second Goran entry for its exact
+  text, gets Goran's `audioHash` entry then Vesna, and not the second Goran entry; an item without an `audioHash`
+  gets both by voice id; B18's URLs under a base and placeholders without one; an item whose text differs by case
+  gets `[]`.
 - **Upsert.** Seeding again after a sentence's text, words and the skill's review status changed updates every
   column of that row and adds no other; seeding a course with one sentence fewer deletes that sentence's row and no
   other.
@@ -78,7 +81,7 @@ The test fails on `main`: there is no `pool_items` table.
 
 - **B27-AC-1** — The seed upserts, setting every column, one `pool_items` row per vocab item, sentence and instruction with its pool id, kind, `order_index`, texts and review status (an instruction's from `instructions.reviewStatus`), and returns their number as `poolItems`; a pool row the course no longer has is deleted. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-pool.test.ts` (the rows and upsert cases).
 - **B27-AC-2** — A sentence's `words` are the pool ids of the vocab items its texts name after normalising, its own skill first, then the nearest earlier skill, unknown texts left out. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-pool.test.ts` (the sentence words case).
-- **B27-AC-3** — An item's `audio` is its `audioHash` entry first when it has one, then every other entry whose manifest text equals its `bs` exactly, by voice id, with B18's URL rule. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-pool.test.ts` (the audio case).
+- **B27-AC-3** — An item's `audio` is its `audioHash` entry first when it has one, then the other voices' entries whose manifest text equals its `bs` exactly, by voice id, as B22 does, with B18's URL rule. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-pool.test.ts` (the audio case).
 - **B27-AC-4** — The seed's counts, `audioHits`, `audioMisses` and the lesson and exercise rows are unchanged, and `backend/test/auto-seed.test.ts`, `backend/test/integration.test.ts`, `backend/test/seed-audio-url.test.ts` and `backend/test/seed-audio-voices.test.ts` pass unchanged; the four `CI` jobs pass. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/seed-pool.test.ts test/auto-seed.test.ts test/integration.test.ts test/seed-audio-url.test.ts test/seed-audio-voices.test.ts`; CI's evidence in the PR.
 
 ## Risks

@@ -40,9 +40,10 @@ templates and the one module of learning settings; nothing calls them yet (B30 a
   - `kindsFor(item, ctx)`: the kinds of the table, in table order, that `buildExercise` can build for the item on
     its own: word kinds for a word, sentence kinds for a sentence, never `match` (it is never an item's own kind).
     It draws nothing.
-  - `buildExercise(kind, items, ctx, rng)`: `{kind, type, tier, role, itemIds, payload}`, or `null` when the kind
-    cannot be built from those items. `items` is one item, or four words for `match`. `itemIds` is `[wordId]` for a
-    word kind, the four ids for `match`, and `[sentenceId]` for a sentence kind.
+  - `buildExercise(kind, items, ctx, rng)`: `{kind, type, tier, role, itemIds, sourceIds, payload}`, or `null` when
+    the kind cannot be built from those items. `items` is one item, or four words for `match`. `itemIds` is
+    `[wordId]` for a word kind, the four ids for `match`, and `[sentenceId]` for a sentence kind. `sourceIds` is
+    below.
   - `createRng(seed)` and `shuffle(list, rng)`, below.
 - **Payloads** have today's exercise shape (`prompt`, `promptEn`, `translationDirection`, `answer`, `choices`,
   `pairs`, `targetPhrase`, `audio`, `audioUrl`, `wordAudio`).
@@ -58,10 +59,11 @@ templates and the one module of learning settings; nothing calls them yet (B30 a
   - `audio` is the item's list and `audioUrl` its first playable url (absent when none is playable), on listen and
     speak.
   - Multiple choice, match pairs and word bank carry `wordAudio: [{text, audio}]`: one entry, in order of first
-    appearance, for each Bosnian string of the payload (an `answer`, a choice, a pair's `bs`, a tile) that equals a
-    pool item's `bs` exactly and whose item has a playable recording, with that item's `audio`. `ExercisePayload`
-    (`backend/src/db/schema.ts`, B03) gains `wordAudio?: {text: string; audio: {voice: string; url: string}[]}[]`
-    (issue #98's shape).
+    appearance, for each Bosnian string of the payload (an `answer`, a choice, a pair's `bs`, a tile) that equals
+    exactly the `bs` of an item of `ctx` (`skill`, `previous` or `next`) with a playable recording, with the `audio`
+    of the first such item in that order (`skill`, then `previous`, then `next`, each in pool order).
+    `ExercisePayload` (`backend/src/db/schema.ts`, B03) gains
+    `wordAudio?: {text: string; audio: {voice: string; url: string}[]}[]` (issue #98's shape).
 - **Prompts.** A kind's prompt uses its key's instruction. With the instruction in `ctx.instructions`, `prompt` is
   its `bs` and `promptEn` its `en`, each followed by `: ` and the item's text where the kind shows one: the `bs` for
   `word_meaning` and `sentence_meaning`, the `en` for `word_produce` and `sentence_build`; listen, match and say kinds
@@ -83,6 +85,13 @@ templates and the one module of learning settings; nothing calls them yet (B30 a
   and the word bank), `pairs[].bs`, `targetPhrase` and `wordAudio[].text`. Each is a pool item's `bs` or a space
   token of one, except `prompt`, which is an instruction's `bs` or an English fallback, alone or followed by `: ` and
   a pool item's `bs` or `en`.
+- **Source ids.** `sourceIds` names everything Bosnian the payload shows, so B31 can tag a session by what it shows,
+  not only by its own items. The payload's Bosnian strings are those of the fields above, with a `prompt` counted as
+  the text after its `: ` (when that text is a `bs`). `sourceIds` holds, without repeats, the id of every item of
+  `ctx` (`skill`, then `previous`, then `next`, each in pool order) whose `bs` equals one of those strings exactly,
+  or, for a word-bank tile, has a space token equal to it; then `instruction-<key>` when `prompt` uses the kind's
+  instruction (none for an English fallback). It may repeat ids of `itemIds`. It is kept on the plan (B30) and
+  never sent to the app (B31).
 - **Seeded.** All choice goes through one PRNG, mulberry32, exported as `createRng(seed)`:
 
   ```ts
@@ -136,8 +145,13 @@ without instructions and recordings; no database).
 - **Listen needs a recording.** An item whose audio is only placeholders gets no listen kind.
 - **Pool strings only.** For every kind over the fixture, each Bosnian field of the payload is a pool `bs`, a token of
   one, or for `prompt` an instruction or fallback followed by a pool text.
-- **wordAudio.** A multiple choice `en->bs` lists each choice that has a playable recording, with its audio list, and
-  no choice without one.
+- **wordAudio.** A multiple choice `en->bs` lists each choice that has a playable recording in `ctx`, with its audio
+  list, and no choice without one; a string equal to the `bs` of an item outside `ctx` (in no skill of the context)
+  gets no entry.
+- **Source ids.** A `word_produce` (`en->bs`) whose distractor is a word of the previous skill lists that word's id
+  in `sourceIds`, with the answer's own id; a `word_meaning` (`bs->en`, English choices) lists only its own item and
+  its instruction; a word bank lists the items its distractor tiles come from; a prompt with the instruction adds
+  `instruction-<key>`, and one with the English fallback none.
 - **The PRNG.** `createRng(12345)`'s first three values equal a list written in the test, computed from the code
   above; `shuffle` with an rng stub that returns a scripted sequence gives the Fisher–Yates result written in the
   test; `buildExercise("word_meaning", …)` with a recording stub draws the three distractor shuffles and then the
@@ -165,7 +179,7 @@ The test fails on `main`: neither module exists.
 - **B28-AC-1** — Each kind builds its type, tier, role, item ids and today's payload shape from a word, four words or a sentence, with the answer among the choices once, four match pairs with distinct texts, word-bank tiles in `choices` holding the sentence plus the distractor tiles, the item's audio and first playable url on listen and speak, and `wordAudio` for the Bosnian strings with recordings. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the each kind, match, tiles and wordAudio cases).
 - **B28-AC-2** — Prompts are the pool's instruction for the kind's key followed by the item's text where the kind shows one, with `promptEn`, or the English fallback without `promptEn`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the prompts case).
 - **B28-AC-3** — Distractors come from the same skill, then the previous, then the next in course order, never repeat the answer's text, and a kind without a distractor or a playable recording is not built. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the distractors and listen cases).
-- **B28-AC-4** — Every Bosnian field of every payload comes from the pool. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the pool strings case).
+- **B28-AC-4** — Every Bosnian field of every payload comes from the pool, and `sourceIds` names every item of the context and the instruction it comes from (a neighbour's `en->bs` choice included). *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the pool strings and source ids cases).
 - **B28-AC-5** — `createRng` is mulberry32, `shuffle` is Fisher–Yates from the last index down, `buildExercise` draws distractors then the choice shuffle, and the same items, context and seed give the same payload while seeds vary it. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the PRNG and seeded cases).
 - **B28-AC-6** — `loadLearningSettings` gives the defaults (`memoryScheme` and `leitnerIntervalsDays` included), reads each variable and throws on an invalid value naming the variable; `.env.example` and the backend README list the settings. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/exercise-templates.test.ts` (the settings case); the default lesson mode `fixed` is unpinned (the reviewer reads it; the switch pins the new default); the reviewer reads the docs.
 - **B28-AC-7** — The four `CI` jobs and the backend typecheck pass. *Verify:* CI's evidence in the PR.

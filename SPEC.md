@@ -199,11 +199,13 @@ the settings and a stored seed:
 - Current skill: weak items, then due ones, then up to `SESSION_NEW_ITEMS` (4) new words in pool order, then
   eligible unseen sentences in pool order (counted against the same `SESSION_NEW_ITEMS`), then the rest by oldest
   last seen. A new word gets a recognition and a later production exercise; a seen item one
-  exercise, recognition in box 1 or 2, production from box 3. A sentence is eligible once each of its words is seen.
+  exercise, recognition in box 1 or 2, production from box 3. A sentence is eligible once each of its words is seen;
+  an earlier skill's words count as seen.
 - Tiers: 1 word recognition (multiple choice bs→en, listen and choose); 2 match pairs and word production (multiple
   choice en→bs, speak); 3 sentence recognition (listen and choose, multiple choice bs→en); 4 sentence production
   (word bank, speak). The plan is sorted by tier, ties by the seed; where two adjacent exercises share a type, the
-  nearest later exercise of another type moves up, never ahead of its item's recognition.
+  nearest later exercise of another type whose move puts no production ahead of a recognition sharing an item with
+  it (a `match` included) moves up; if none qualifies, the two stay.
 - On the server: `POST /api/sessions` stores `{id, user, skill, kind, seed, plan}` and returns the plan; `GET
   /api/sessions/:id` returns the same plan and the answers so far, so a reload resumes; `POST
   /api/sessions/:id/answers` grades the raw answer against the stored plan once (a speak exercise by the learner's
@@ -221,8 +223,9 @@ does. The home path reads unlocked and crown as today. Existing learners keep th
 crowned skill counts as complete), their recorded answers are replayed into memory (`backfill-memory`, B29), and
 the unseen items of their completed skills are review candidates, so review starts on them.
 
-**5. Practice (B32, A23).** In scope, last: a review-only session across completed skills (due and weak items,
-else the oldest seen), with xp, hearts and streak but no crown or unlock, from a Practice button on the Learn tab.
+**5. Practice (B32, A23).** In scope, last: a review-only session across completed skills (due, unseen and weak
+items, else the oldest seen), with xp, hearts and streak but no crown or unlock, from a Practice button on the
+Learn tab.
 
 **6. Audio.** The synthesis records every sentence in every voice of C09's list (C11); the seed gives each pool item
 the audio list of its exact text, its `audioHash`'s voice first as B22 orders an exercise's voices (B27, B18's URL
@@ -311,8 +314,8 @@ Each has a default that holds until the owner decides otherwise.
 
 - **OD10. Adaptive sessions.** Issue #103 retires the fixed lessons for sessions assembled from a reviewed pool.
   *Settled by the owner (PR #110):* the design in "Adaptive sessions" above, with these choices:
-  1. Unreviewed pool items are served, with their skill's review status and the "unreviewed content" tag, as
-     lessons are today.
+  1. Unreviewed pool items are served, with the "unreviewed content" tag, as lessons are today: a session is
+     `reviewed` only when every pool item and instruction it shows is (B31).
   2. A skill is complete after 2 passed sessions, once every word of it has been answered correctly at least once.
   3. The pool target is 24 sentences per skill.
   4. Practice is in scope, as the last stage.

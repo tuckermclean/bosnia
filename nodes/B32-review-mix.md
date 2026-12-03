@@ -24,16 +24,22 @@ assembler:
   candidates)` of them (three of twelve by default); with fewer, the skill fills the rest; with none, the session is
   as before.
 - **Practice.** The create body is `{skillId}` or `{kind: "practice"}`; both, or neither, is 400.
-  `POST /api/sessions {kind: "practice"}` assembles a session of review candidates only (`reviewShare` taken as 1,
-  no current skill): the candidates across completed skills, then, when there are fewer than the session's length,
-  the other seen items of completed skills, oldest `last_seen` first; a shortfall after that is filled by B30's
-  top-up, and the session is shorter if it is still short. It is stored with `kind` `practice` and no skill, read,
-  answered and graded like any session (B31), and completed with xp, hearts and the streak, but no crown and no
-  unlock: its reply has `crownLevel: null`, `skillComplete: false` and `unlockedSkillIds: []`. A learner with no
-  completed skill is answered 409 "Nothing to practise yet".
-- **Review status.** A session's `reviewStatus` is `reviewed` only when every item of its plan is reviewed (B27's
-  `review_status`), and `unreviewed` otherwise; for a session of one skill's items it is the skill's, as in B31.
-- The plan records each review exercise's skill (`skillId` on the exercise), so the app can tell where it came from.
+  `POST /api/sessions {kind: "practice"}` calls B30's `assembleSession` with `skillId: null`, `reviewCandidates` the
+  candidates across completed skills followed by the other seen items of completed skills (oldest `last_seen` first,
+  then pool order), and the settings with `reviewShare` 1. So `r` is `min(sessionLength, that list's length)` and
+  there is no current skill. B32 changes the assembler so that with `skillId` null the top-up runs over the review
+  items taken, in their order, by B30's rule (its `match` built with the first of the four words' own skill's
+  context), after the review exercises and drawing in that order, until the plan has `sessionLength` exercises; the
+  session is shorter if it is still short. It is stored with `kind` `practice` and no skill, read, answered and
+  graded like any session (B31), and completed with xp, hearts and the streak, but no crown and no unlock: its reply
+  has `crownLevel: null`, `skillComplete: false` and `unlockedSkillIds: []`. A learner with no completed skill is
+  answered 409 "Nothing to practise yet".
+- **Review status.** B31's rule covers review exercises too: a session is `reviewed` only when every `itemIds` and
+  `sourceIds` id of its plan, the review exercises' included, is a reviewed pool row.
+- **The review exercise's skill.** The plan records each review exercise's skill (`skillId` on the exercise, its
+  items' skill), and the session shape (B31) carries it on those exercises, after `itemIds`; the current skill's
+  exercises carry no `skillId`, so B31's shape is unchanged for a session without review. The app reads none of it
+  (A22, A23).
 - The session routes work in either `LESSON_MODE`.
 
 ## Tests
@@ -48,12 +54,12 @@ and `vi.setSystemTime`).
   then the weak one; an unseen sentence of skill one whose words are not all seen is not a candidate; skill two's
   items, not crowned, are not.
 - **Mixed in.** A session of skill two has three exercises of skill one's candidates and nine of skill two, each
-  review exercise carrying `skillId` one; with one candidate, one review exercise and eleven of skill two; with skill
-  one not crowned, none.
-- **Practice.** A practice session has only items of crowned skills, the candidates first; it is `kind` `practice`
-  with no skill; answering and completing give xp, hearts and the streak, change no crown or unlock, and reply
-  `crownLevel` null, `skillComplete` false and `unlockedSkillIds` `[]`; with a crowned skill of three words, the
-  session is filled by the top-up and is shorter than twelve.
+  review exercise carrying `skillId` one in the create reply and the skill's own exercises none; with one candidate,
+  one review exercise and eleven of skill two; with skill one not crowned, none.
+- **Practice.** A practice session has only items of crowned skills, the candidates first, then the other seen items,
+  oldest first; it is `kind` `practice` with no skill; answering and completing give xp, hearts and the streak,
+  change no crown or unlock, and reply `crownLevel` null, `skillComplete` false and `unlockedSkillIds` `[]`; with a
+  crowned skill of three words, the session is filled by the top-up and is shorter than twelve.
 - **Body.** `{skillId, kind: "practice"}` and `{}` are 400.
 - **Review status.** A session of a reviewed skill with an unreviewed skill's review exercise is `unreviewed`; with
   both skills reviewed, `reviewed`.
@@ -77,7 +83,7 @@ The test fails on `main`: there are no review candidates and no practice kind.
 - **B32-AC-2** — A skill session takes `min(round(sessionLength × reviewShare), candidates)` review exercises from the candidates, none without, each marked with its skill. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/review-mix.test.ts` (the mixed in case).
 - **B32-AC-3** — A practice session is made of crowned skills' items only, filled by B30's top-up when short, completes with xp, hearts and streak and no crown or unlock (`crownLevel` null), is 400 for a body with both or neither of `skillId` and `kind`, and is 409 for a learner with no crowned skill. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/review-mix.test.ts` (the practice, body and nothing to practise cases).
 - **B32-AC-4** — `backend/test/sessions.test.ts` and `backend/test/assembler.test.ts` pass unchanged, and the four `CI` jobs pass. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts test/assembler.test.ts`; CI's evidence in the PR.
-- **B32-AC-5** — A session's `reviewStatus` is `reviewed` only when every item of its plan is reviewed. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/review-mix.test.ts` (the review status case).
+- **B32-AC-5** — A session's `reviewStatus` is `reviewed` only when every `itemIds` and `sourceIds` id of its plan, the review exercises' included, is reviewed. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/review-mix.test.ts` (the review status case).
 
 ## Risks
 

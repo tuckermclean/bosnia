@@ -46,15 +46,21 @@ This node adds them to the course contract and to the tools around it; it writes
   stamped (`audioHash`) like a vocab item, once per voice of the voice list; instructions are not spoken.
 - **Review export** (`content/src/export-review.ts`, C07). Rows go into both the unit's `.md` and its `.csv`. Each
   sentence gets one row after its skill's vocab rows: id `<skillId>-sentence-<n>`, its `bs` and `en`, and the
-  notes `sentence · words: kafa, mlijeko` (its `words`, joined by `, `). The first unit's files (and only the first
-  unit's) get one row per instruction, in `INSTRUCTION_KEYS` order: id `instruction-<key>`, its `bs` and `en`, the
-  notes `instruction · <key>`. A course without sentences or instructions exports exactly the rows it exports today.
-- **Apply review** (`content/src/apply-review.ts`, C07). It handles `instruction-*` rows before it derives a skill
-  id (`extractSkillId` would skip them): a plain correction replaces the instruction's `bs`, an `en:` one its `en`,
-  in `instructions.json`. Applying the first unit's export sets the file's `reviewStatus` to `reviewed`, as it sets
-  the unit's skills', whether or not a row of it was corrected. A sentence row's correction applies to the sentence
-  its id names: a plain value its `bs`, `en:` its `en`, and `words:` replaces its `words` with the comma-separated
-  texts after the prefix, each trimmed. Every existing row and id is unchanged.
+  notes `sentence · words: kafa, mlijeko` (its `words`, joined by `, `). The first unit is the blueprint's unit with
+  the lowest `order`, which is `course.json`'s `units[0]` (`assembleCourse` sorts units by `order`). Its files (and
+  only its files) get one row per instruction, after the skills' rows, in `INSTRUCTION_KEYS` order: id
+  `instruction-<key>`, its `bs` and `en`, the notes `instruction · <key>`. `buildReviewRows(unit, instructions?)`
+  takes them in its second parameter, `instructions` (the course's `{reviewStatus, items}`): `exportReview` passes
+  the course's `instructions` for the first unit and nothing for the others, and without it the function gives no
+  instruction row. A course without sentences or instructions exports exactly the rows it exports today.
+- **Apply review** (`content/src/apply-review.ts`, C07). It handles `instruction-*` rows before it derives a skill id
+  (`extractSkillId` would skip them): a plain correction replaces the instruction's `bs`, an `en:` one its `en`, in
+  `instructions.json`. Applying the first unit's export (`course.json`'s `units[0]`) sets the file's `reviewStatus`
+  to `reviewed`, as it sets the unit's skills', whether or not a row of it was corrected. Without
+  `instructions.json`, `apply-review` changes no instructions: it skips `instruction-*` rows and creates no file. A
+  sentence row's correction applies to the sentence its id names: a plain value its `bs`, `en:` its `en`, and
+  `words:` replaces its `words` with the comma-separated texts after the prefix, each trimmed. Every existing row and
+  id is unchanged.
 
 ## Tests
 
@@ -81,7 +87,9 @@ its dry run).
   sentences or instructions exports the same rows as `buildReviewRows` gives for it on `main` (the test lists them).
 - **Apply review.** `apply-review` with corrections to a sentence's Bosnian, to its `words` (`words: kafa, mlijeko`)
   and to an instruction's English writes the first two to the skill file and the third to `instructions.json`,
-  sets the file's `reviewStatus` to `reviewed`, and `course.json`, reassembled, holds all three.
+  sets the file's `reviewStatus` to `reviewed`, and `course.json`, reassembled, holds all three; applying the second
+  unit's export leaves the file unchanged; with no `instructions.json`, an `instruction-*` row with a correction is
+  skipped and no file is created. `buildReviewRows(unit)` without its second parameter gives no instruction row.
 
 The test fails on `main`: the schema strips `sentences`, and nothing exports, validates or synthesizes them.
 

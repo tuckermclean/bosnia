@@ -28,7 +28,9 @@ server's lesson mode says so:
   `completedAt` shows "This session is finished." with a "Back to Home" button. Otherwise it shows the exercises in
   order with A06's components through `ExerciseRenderer`, the hearts and the progress bar, as the lesson runner
   does, and the "unreviewed content" tag when the session's `reviewStatus` is `unreviewed`. Each exercise is shown
-  as the `Exercise` the components take (`id`, `type`, `payload`, `orderIndex` its index). The renderer is keyed
+  as the `Exercise` the components take (`app/src/types/api.ts`): `id` is `<sessionId>:<index>`, `lessonId` the
+  session id, `orderIndex` its index, `type` and `payload` the session exercise's, and `reviewStatus` the session's.
+  `Speak` sends that `id` with the pronunciation attempt, and B31 grades speak by it. The renderer is keyed
   `${sessionId}-${index}`, so each exercise remounts and A19's autoplay (issue #98) plays once per opening. The
   screen passes each exercise's voice slot (A18's prop) by A20's rule: its position, counted from 0, among the
   session's exercises that have `audio`, `audioUrl` or `wordAudio`. The ✕ button goes back, or replaces the route
@@ -36,11 +38,12 @@ server's lesson mode says so:
 - **Answers.** The five components gain an optional `onAnswer(answer)` with B31's raw shape. `MultipleChoice`,
   `ListenChoose` and `WordBank` call it on Check (`{choice}`, `{choice}`, `{tiles}`). `MatchPairs`, which now records
   its attempts in the order tried, calls it with `{attempts}` on Continue, before `onComplete`; `Speak` calls it with
-  `{}` on Continue, before `onComplete`. Their `onComplete({correct})` and its tests are unchanged. The session screen
-  posts each answer to `POST /api/sessions/:id/answers` with its index. On `onComplete`, it waits for that index's
-  post to settle: Continue shows busy, for at most 10 s. It counts the server's `correct` for the hearts and the
-  tally, or the component's own result when the post failed or timed out. The screen does not call B26's
-  `recordAnswer`.
+  `{}` on Continue, before `onComplete`. Their `onComplete({correct})` and its tests are unchanged. The session
+  screen posts each answer to `POST /api/sessions/:id/answers` with its index. On `onComplete`, it waits for that
+  index's post to settle: Continue shows busy, for at most 10 s. It counts the server's `correct` for the hearts and
+  the tally, or the component's own result when the post failed or timed out. A timed-out post is not cancelled: it
+  keeps running, its late reply changes nothing on screen, and the answer counts as failed for the end's re-post (B31
+  answers a repeat with the first reply). The screen does not call B26's `recordAnswer`.
 - **Hearts.** A session starts with the progress's hearts minus this session's recorded wrong answers. At 0 hearts
   it shows "Out of hearts", and posts complete only if at least one exercise was answered.
 - **Resume.** A session whose `answers` are not empty opens at its first unanswered exercise, with the answered ones
@@ -69,11 +72,13 @@ server's lesson mode says so:
 - **Load.** A rejected `get` shows "Couldn't load this session." and "Go back"; a session with `completedAt` shows
   "This session is finished." and "Back to Home".
 - **Runs.** A two-exercise session renders the first exercise; answering posts its raw answer with its index to the
-  answers route; the next exercise follows, remounted.
+  answers route; the next exercise follows, remounted. A speak exercise's pronunciation upload carries the exercise
+  id `<sessionId>:<index>`.
 - **The server's verdict counts.** A choice the component calls right but the server answers `correct: false` costs a
   heart and is counted wrong.
 - **A failed or slow post** counts the component's own result and the run continues, the slow one after 10 s; at the
-  end the failed answer is re-posted once before `complete`.
+  end the failed answer, and the slow one whose reply came after the 10 s, are re-posted once each before
+  `complete`.
 - **Hearts.** A session with two recorded wrong answers starts with the progress's hearts minus two; reaching 0
   shows "Out of hearts" and posts `complete`; a session opened at 0 hearts with no answer posts no `complete`.
 - **Resume.** A session with one of three answered opens at the second exercise.
@@ -104,9 +109,9 @@ The test fails on `main`: there is no session screen, and a skill always opens i
 ## Gate
 
 - **A22-AC-1** — With `lessonMode` `sessions` an unlocked skill starts a session (at any hearts, one post at a time) and opens its screen; with `fixed`, none or an unknown value it opens its first lesson; a failed start shows "Couldn't start a session.". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the mode and start failure cases).
-- **A22-AC-2** — The session screen runs the session's exercises with A06's components, keyed per index and with A20's slots, posts each raw answer and counts the server's verdict, or the component's when the post fails or takes over 10 s, and shows its load and finished states. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the load, runs, verdict, failed or slow post, slots and exit cases).
+- **A22-AC-2** — The session screen runs the session's exercises with A06's components, each as an `Exercise` with `id` `<sessionId>:<index>`, `lessonId` the session id and the session's `reviewStatus`, keyed per index and with A20's slots, posts each raw answer and counts the server's verdict, or the component's when the post fails or takes over 10 s, and shows its load and finished states. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the load, runs, verdict, failed or slow post, slots and exit cases).
 - **A22-AC-3** — A reopened session resumes at its first unanswered exercise, with hearts less its recorded wrong answers. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the resume and hearts cases).
-- **A22-AC-4** — The end of a session or running out of hearts re-posts failed answers once, posts `complete` once (not with no answer) and shows the summary texts above, with a retry for a failed save and a new session from "Try Again". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the hearts and end cases).
+- **A22-AC-4** — The end of a session or running out of hearts re-posts failed and timed-out answers once, posts `complete` once (not with no answer) and shows the summary texts above, with a retry for a failed save and a new session from "Try Again". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the hearts and end cases).
 - **A22-AC-5** — The five components report the raw answer through an optional `onAnswer` at the moments above, and their existing tests pass unchanged. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx src/features/lesson/exercises/__tests__/MultipleChoice.test.tsx src/features/lesson/exercises/__tests__/WordBank.test.tsx src/features/lesson/exercises/__tests__/MatchPairs.test.tsx src/features/lesson/exercises/__tests__/ListenChoose.test.tsx)` (the onAnswer case).
 - **A22-AC-6** — Home adds no react-query hook: `app/__tests__/home.test.tsx` passes unchanged; no test file lands under `app/app/`; the four `CI` jobs and the app typecheck pass. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/home.test.tsx __tests__/routes-folder.test.ts)`; CI's evidence in the PR.
 
