@@ -100,7 +100,8 @@ nothing is known red.
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
   follow-up. V08's live check, `repair_check.py`, cannot finish a run against Groq: Groq refuses urllib's default
   User-Agent (a 403, `error code: 1010`) and a 429 ends the run with a traceback; V12 sends a User-Agent, retries
-  a 429 and flags a repair step after a turn that is not a signal.
+  a 429 and flags a repair step after a turn that is not a signal and a reply in which the tutor calls itself Ana,
+  the learner's name.
 - Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
