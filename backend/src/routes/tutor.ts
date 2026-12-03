@@ -8,6 +8,7 @@ import { requireAuth, userIdOf } from "../http.js";
 const bodySchema = z.object({
   level: z.enum(["A1", "A2", "B1", "B2"]).optional(),
   scenario: z.string().min(1).optional(),
+  hints: z.boolean().optional(),
 });
 
 /**
@@ -16,7 +17,8 @@ const bodySchema = z.object({
  * voice loop (VAD -> Bosnian STT -> LLM -> bs-BA TTS) runs in `/voice-agent`,
  * not over HTTP.
  *
- * The learner's CEFR `level` (and optional role-play `scenario`) are set as
+ * The learner's CEFR `level` (and optional role-play `scenario`, and the
+ * on-screen English `hints` flag when the request sends it) are set as
  * JSON LiveKit room metadata — `{"level":"A2","scenario":"cafe"}` — which is
  * exactly what voice-agent/agent.py's `_session_metadata()` reads via
  * `ctx.room.metadata` to pick the tutor's difficulty and prompt. Without this,
@@ -27,10 +29,14 @@ export function tutorRoutes(app: FastifyInstance, deps: AppDeps): void {
 
   app.post("/api/tutor/session", { preHandler: requireAuth }, async (request) => {
     const userId = userIdOf(request);
-    const { level, scenario } = bodySchema.parse(request.body ?? {});
+    const { level, scenario, hints } = bodySchema.parse(request.body ?? {});
 
     const roomName = `tutor-${userId}-${randomUUID().slice(0, 8)}`;
-    const grant = await minter.mint(userId, roomName, { level, scenario });
+    const grant = await minter.mint(userId, roomName, {
+      level,
+      scenario,
+      ...(hints !== undefined ? { hints } : {}),
+    });
 
     const sessionId = randomUUID();
     await db.insert(tutorSessions).values({
