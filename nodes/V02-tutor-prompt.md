@@ -40,7 +40,7 @@ none: imported
 - **V02-AC-3** — A level in lower case or with surrounding spaces is accepted as its upper-case level. *Verify:* `voice-agent/tests/test_prompts.py` ("test_lowercase_level_is_normalized"), `voice-agent/tests/test_prompts.py` ("test_whitespace_around_level_is_tolerated").
 - **V02-AC-4** — `C1` and an empty level raise `ValueError`. *Verify:* `voice-agent/tests/test_prompts.py` ("test_invalid_level_raises_value_error").
 - **V02-AC-5** — A scenario that is not a known name is added to the prompt with its name quoted, and a prompt built without a scenario has no generic scenario instruction. *Verify:* `voice-agent/tests/test_prompts.py` ("test_unknown_scenario_still_honored_generically"), `voice-agent/tests/test_prompts.py` ("test_no_scenario_by_default").
-- **V02-AC-6** — A known scenario (`cafe`, `directions` or `introductions`, in any case) appends its own role-play text. *Verify:* unpinned.
+- **V02-AC-6** — A known scenario (`cafe`, `directions` or `introductions`, in any case) appends its own role-play text. *Verify:* `voice-agent/tests/test_prompt_scenarios.py` ("test_V02_AC_6_known_scenario_appends_own_text_in_any_case").
 
 ## Risks
 

@@ -361,7 +361,7 @@ nodes:
     name: tutor-prompt
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/prompts.py", "voice-agent/tests/"]
     summary: "build_system_prompt: the pure Bosnian-only tutor system prompt with CEFR A1-B2 level guidance and optional role-play scenarios, and its unittest suite."
   - id: V03
