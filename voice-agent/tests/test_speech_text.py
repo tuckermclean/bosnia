@@ -1,0 +1,286 @@
+"""Unit tests for speech_text (V09): the tutor's reply cleaner.
+
+Runnable from voice-agent/ with:
+
+    python -m unittest tests.test_speech_text
+
+Standard library only, no key, no network, no LiveKit.
+
+`speech_text` is imported per test (see `_st`), so that while the module does
+not exist each test reports its own ERROR instead of the whole file crashing.
+
+Streaming comparison. The spec says the cleaner's output for a reply is the
+same whatever the chunk boundaries, and that the whole-reply result has runs
+of spaces collapsed and is trimmed. A streaming cleaner emits pieces, and
+what separates two pieces (a leading space on the next piece, or a trailing
+one on the last) is its own business. So the streamed total (every push()
+result followed by flush(), concatenated) is compared with `clean_reply(...)
+.speech` after both are whitespace-normalised (runs of whitespace collapsed
+to one space, trimmed). Words, marks and punctuation must match exactly; a
+missing separator ("Dobro došli!Kako") still fails.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import subprocess
+import sys
+import unittest
+
+VOICE_AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, VOICE_AGENT_DIR)
+
+
+def _st():
+    return importlib.import_module("speech_text")
+
+
+def _norm(text):
+    return " ".join(text.split())
+
+
+MARKDOWN_MULTILINE = "# Naslov\n- jabuka\n- kruška\n1. prvo\n2. drugo"
+MARKDOWN_WORDS = "Naslov jabuka kruška prvo drugo"
+
+# (input, expected speech, expected hints)
+PAREN_CASES = [
+    (
+        "Žao mi je, ponavljam: Kako se zoveš? (Kako se zoveš?)",
+        "Žao mi je, ponavljam: Kako se zoveš?",
+        [],
+    ),
+    ("Ja sam Ana (ana).", "Ja sam Ana.", []),
+    ("Ja sam Ana (iz Sarajeva).", "Ja sam Ana iz Sarajeva.", []),
+]
+MARKDOWN_CASES = [
+    ("**Dobro** došli! _Kako_ si?", "Dobro došli! Kako si?", []),
+]
+HINT_CASES = [
+    (
+        "Kako se zoveš? [[en: What's your name?]]",
+        "Kako se zoveš?",
+        ["What's your name?"],
+    ),
+    (
+        "Kako se zoveš? [[en: What's your name?]] Ja sam Ana. [[en: I am Ana.]]",
+        "Kako se zoveš? Ja sam Ana.",
+        ["What's your name?", "I am Ana."],
+    ),
+    ("Dobro. [[en: Good", "Dobro.", ["Good"]),
+]
+REPEAT_CASES = [
+    ("Kako se zoveš? Kako se zoveš?", "Kako se zoveš?", []),
+]
+ENGLISH_CASES = [
+    ("Try that in English. Kako se zoveš?", "Kako se zoveš?", [], "Try that in English."),
+    ("Kako se zoveš? What's your name?", "Kako se zoveš?", [], "What's your name?"),
+]
+BOSNIAN_KEPT = [
+    "Kako se zoveš?",
+    "Ja sam Ana, a ti?",
+    "Hotel je blizu.",
+    "OK, dobro.",
+    "Super, idemo dalje!",
+    "To je on.",
+]
+EMPTY_CASES = [
+    ("", "", []),
+    ("[[en: Hello]]", "", ["Hello"]),
+]
+
+# Every whole-reply case with a fixed expected result.
+ALL_CASES = (
+    PAREN_CASES
+    + MARKDOWN_CASES
+    + HINT_CASES
+    + REPEAT_CASES
+    + [(t, s, h) for (t, s, h, _d) in ENGLISH_CASES]
+    + [(t, t, []) for t in BOSNIAN_KEPT]
+    + EMPTY_CASES
+)
+
+
+def _stream(st, chunks):
+    """Feed chunks to a fresh ReplyCleaner; return (total speech, cleaner)."""
+    rc = st.ReplyCleaner()
+    out = []
+    for c in chunks:
+        out.append(rc.push(c))
+    out.append(rc.flush())
+    return "".join(out), rc
+
+
+class WholeReplyTests(unittest.TestCase):
+    def test_ac1_parentheses(self):
+        st = _st()
+        for text, speech, hints in PAREN_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+
+    def test_ac1_emphasis_markers(self):
+        st = _st()
+        for text, speech, hints in MARKDOWN_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+
+    def test_ac1_heading_and_list_marks_removed_words_kept(self):
+        st = _st()
+        r = st.clean_reply(MARKDOWN_MULTILINE)
+        self.assertEqual(_norm(r.speech), MARKDOWN_WORDS)
+        for mark in ("#", "- ", "1.", "2."):
+            self.assertNotIn(mark, r.speech)
+
+    def test_ac1_bullet_and_star_list_marks_removed(self):
+        st = _st()
+        r = st.clean_reply("* jedan\n• dva\n`tri`")
+        self.assertEqual(_norm(r.speech), "jedan dva tri")
+        for mark in ("*", "•", "`"):
+            self.assertNotIn(mark, r.speech)
+
+    def test_ac1_repeated_sentence(self):
+        st = _st()
+        for text, speech, hints in REPEAT_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+
+    def test_ac2_hints_removed_and_collected_in_order(self):
+        st = _st()
+        for text, speech, hints in HINT_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+                self.assertNotIn("[[", r.speech)
+                self.assertNotIn("en:", r.speech)
+
+    def test_ac2_empty_and_hint_only_replies_give_empty_speech(self):
+        st = _st()
+        for text, speech, hints in EMPTY_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+
+    def test_ac3_english_sentence_removed_and_reported(self):
+        st = _st()
+        for text, speech, hints, dropped in ENGLISH_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+                self.assertEqual(len(r.dropped_english), 1)
+                self.assertIn(dropped, [_norm(d) for d in r.dropped_english])
+
+    def test_ac3_bosnian_sentences_kept(self):
+        st = _st()
+        for text in BOSNIAN_KEPT:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, text)
+                self.assertEqual(list(r.hints), [])
+                self.assertEqual(list(r.dropped_english), [])
+
+
+class StreamingTests(unittest.TestCase):
+    def _check(self, st, text, speech, hints, chunks):
+        total, rc = _stream(st, chunks)
+        self.assertEqual(_norm(total), _norm(speech), f"chunks={chunks!r}")
+        self.assertEqual(list(rc.hints), hints, f"chunks={chunks!r}")
+
+    def test_ac4_every_two_chunk_split_matches_clean_reply(self):
+        st = _st()
+        for text, speech, hints in ALL_CASES:
+            whole = st.clean_reply(text)
+            self.assertEqual(whole.speech, speech)
+            for i in range(len(text) + 1):
+                with self.subTest(text=text, split=i):
+                    self._check(st, text, whole.speech, list(whole.hints),
+                                [text[:i], text[i:]])
+
+    def test_ac4_one_character_at_a_time_matches_clean_reply(self):
+        st = _st()
+        for text, speech, hints in ALL_CASES:
+            whole = st.clean_reply(text)
+            with self.subTest(text=text):
+                self._check(st, text, whole.speech, list(whole.hints), list(text))
+
+    def test_ac4_markdown_lines_stream_like_whole_reply(self):
+        st = _st()
+        whole = st.clean_reply(MARKDOWN_MULTILINE)
+        for i in range(len(MARKDOWN_MULTILINE) + 1):
+            with self.subTest(split=i):
+                total, _ = _stream(st, [MARKDOWN_MULTILINE[:i], MARKDOWN_MULTILINE[i:]])
+                self.assertEqual(_norm(total), _norm(whole.speech))
+        total, _ = _stream(st, list(MARKDOWN_MULTILINE))
+        self.assertEqual(_norm(total), MARKDOWN_WORDS)
+
+    def test_ac4_dropped_english_collected_when_streamed(self):
+        st = _st()
+        for text, _speech, _hints, dropped in ENGLISH_CASES:
+            with self.subTest(text=text):
+                _, rc = _stream(st, list(text))
+                self.assertIn(dropped, [_norm(d) for d in rc.dropped_english])
+
+    def test_ac4_finished_sentence_let_out_before_reply_ends(self):
+        st = _st()
+        rc = st.ReplyCleaner()
+        out = rc.push("Dobro došli! Kako")
+        self.assertIn("Dobro došli!", out)
+        rest = rc.push(" si?") + rc.flush()
+        self.assertEqual(_norm(out + rest), "Dobro došli! Kako si?")
+
+    def test_ac4_open_hint_is_held_not_let_out(self):
+        st = _st()
+        rc = st.ReplyCleaner()
+        out = rc.push("Dobro. [[en: Go")
+        self.assertIn("Dobro.", out)
+        self.assertNotIn("Go", out)
+        self.assertNotIn("[[", out)
+        out += rc.push("od") + rc.flush()
+        self.assertEqual(_norm(out), "Dobro.")
+        self.assertEqual(list(rc.hints), ["Good"])
+
+    def test_ac4_parenthesis_compared_with_text_already_let_out(self):
+        st = _st()
+        rc = st.ReplyCleaner()
+        out = rc.push("Kako se zoveš? ")
+        out += rc.push("(Kako se")
+        out += rc.push(" zoveš?)")
+        out += rc.flush()
+        self.assertEqual(_norm(out), "Kako se zoveš?")
+
+
+class PurityTests(unittest.TestCase):
+    def test_ac4_imports_with_no_env_var_and_no_livekit(self):
+        code = (
+            "import sys, importlib.abc\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "class Block(importlib.abc.MetaPathFinder):\n"
+            "    def find_spec(self, name, path=None, target=None):\n"
+            "        if name == 'livekit' or name.startswith('livekit.'):\n"
+            "            raise ImportError('livekit blocked: ' + name)\n"
+            "sys.meta_path.insert(0, Block())\n"
+            "import speech_text\n"
+            "assert not any(m == 'livekit' or m.startswith('livekit.')"
+            " for m in sys.modules), 'livekit was imported'\n"
+            "assert speech_text.clean_reply('Dobro.').speech == 'Dobro.'\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-I", "-c", code, VOICE_AGENT_DIR],
+            env={},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
