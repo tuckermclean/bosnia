@@ -33,7 +33,7 @@ from typing import NamedTuple
 
 # Common English words. A word that is also a common Bosnian word is left out
 # on purpose (one, same, ten, as, go, be, or, are, at, a, i, to, on, ne, da, je, se, ti, ja, mi, pa, sad, hotel, super,
-# ok, no, so, do, me, let, most, more, put, red, sit, van ...), so that a
+# ok, no, so, do, me, let, most, more, fine, start, put, red, sit, van ...), so that a
 # Bosnian sentence with a loanword is never taken for English.
 ENGLISH_WORDS = frozenset("""
 the and but if then than because of in by for from with about into over
@@ -47,17 +47,17 @@ wouldn't can't couldn't shouldn't haven't hasn't hadn't i'm i'll i've i'd
 you're you'll you've you'd he's she's it's we're we'll we've they're they'll
 they've that's what's who's where's how's there's here's let's
 hello hi hey yes yeah please thank thanks sorry welcome bye goodbye good great
-nice fine well okay morning evening night today tomorrow yesterday now here
+nice well okay morning evening night today tomorrow yesterday now here
 there then always never sometimes often soon later
 try say said speak speaking talk tell ask answer repeat listen hear
 read write learn learning practice practise lesson word words sentence
 sentences question questions mean means meaning translate translation
 english language name names call called your
 want need know think like love help give take make going come get got see
-look find use used say show start begin finish
+look find use used say show begin finish
 please correct wrong right understand understood sure maybe
 two three four five six seven eight nine first second third
-little much many more less lot lots big small new old long short
+little much many less lot lots big small new old long short
 really actually probably already still even
 my myself yourself himself herself ourselves themselves
 people person man woman friend friends family
@@ -73,7 +73,7 @@ _PAREN_RE = re.compile(r"\(([^()]*)\)")
 _LIST_RE = re.compile(r"^[ \t]*(?:[-*•]|\d+\.)[ \t]+", re.MULTILINE)
 _HEADING_RE = re.compile(r"^[ \t]*#+[ \t]*", re.MULTILINE)
 _EMPHASIS_RE = re.compile(r"\*+|__+|(?<!\w)_|_(?!\w)|`+")
-_SPACE_BEFORE_PUNCT_RE = re.compile(r"[ \t]+(?=[.,!?;:…])")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"(?<=[^\W_])[ \t]+(?=[.,!?;:…])")
 # A sentence end: end punctuation followed by whitespace, or a newline.
 _BOUNDARY_RE = re.compile(r"[.!?…]+(?=\s)|(?=\n)")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
@@ -187,9 +187,10 @@ class ReplyCleaner:
         text = _EMPHASIS_RE.sub("", text)
         # 3. parentheses, compared with the cleaned text before them
         text = self._parentheses(text)
+        text = text.replace("(", "").replace(")", "")
+        while "[[" in text or "]]" in text:  # stray marker brackets
+            text = text.replace("[[", "").replace("]]", "")
         text = _SPACE_BEFORE_PUNCT_RE.sub("", text)
-        if final:
-            text = text.replace("(", "").replace(")", "")
         # 4. sentences: repeats and English
         kept = []
         for line in text.split("\n"):
@@ -213,6 +214,12 @@ class ReplyCleaner:
         return out
 
     def _parentheses(self, text: str) -> str:
+        # Innermost pairs first, until no pair is left.
+        while _PAREN_RE.search(text):
+            text = self._paren_pass(text)
+        return text
+
+    def _paren_pass(self, text: str) -> str:
         result = ""
         pos = 0
         for m in _PAREN_RE.finditer(text):
