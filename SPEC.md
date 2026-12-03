@@ -103,6 +103,13 @@ nothing is known red.
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
   female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
+- The compose stack builds the backend and voice-agent images on the host although `Release` publishes them;
+  the published images are linux/amd64 only; and Caddy always gets its own certificate and redirects to HTTPS,
+  which loops behind a tunnel that terminates TLS, where every client would also share one auth rate-limit count.
+  D11 has the stack run the published images by default with a local-build override that the `Images` job
+  always uses; D12 publishes and PR-builds both images for linux/amd64 and linux/arm64; D13 adds
+  `BEHIND_PROXY=on`, plain HTTP for `DOMAIN` that keys clients by `CF-Connecting-IP`, and a Cloudflare Quick
+  Tunnel walkthrough.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 

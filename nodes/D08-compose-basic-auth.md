@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | D07, D06, R02 | D09 | S |
+| now | D07, D06, R02 | D09, D13 | S |
 
 **Owns:** `backend/test/compose-basic-auth.test.ts`
 **Resolves:** #61
