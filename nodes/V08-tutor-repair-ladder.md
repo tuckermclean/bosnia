@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V02, V03 | V10 | M |
+| now | V02, V03 | V10, V12 | M |
 
 **Owns:** `voice-agent/repair_check.py`
 **Resolves:** #82

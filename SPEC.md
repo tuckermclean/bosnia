@@ -98,7 +98,9 @@ nothing is known red.
   cleans every reply before speech and the transcript, B20, V10 and A16 add on-screen English hints behind a
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
-  follow-up.
+  follow-up. V08's live check, `repair_check.py`, cannot finish a run against Groq: Groq refuses urllib's default
+  User-Agent (a 403, `error code: 1010`) and a 429 ends the run with a traceback; V12 sends a User-Agent, retries
+  a 429 and flags a repair step after a turn that is not a signal.
 - Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,

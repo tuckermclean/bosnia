@@ -423,6 +423,11 @@ nodes:
     track: now
     owns: ["voice-agent/session_options.py"]
     summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and, when a tutor reply is added to the conversation (played, not a discarded preemptive one), publishes each of its hints as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the messages are a pure module with keyless tests."
+  - id: V12
+    name: repair-check-live-run
+    deps: [V02, V08]
+    track: now
+    summary: "repair_check.py can run against Groq: every request sends User-Agent ljiljan-repair-check (Cloudflare refuses urllib's default with a 403, error code 1010), a 429 is retried after its retry-after seconds or a backoff up to three times, a request that still fails is reported as that exchange's error instead of a traceback, and with the learner's turn not a signal a reply with a sentence starter or a closed choice is flagged, keyless with a fake urlopen and a fake model."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]
