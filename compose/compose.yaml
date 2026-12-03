@@ -1,6 +1,8 @@
 # Single-host stack: postgres, backend, voice-agent and web (Caddy + the web export).
 # Run from this folder: `docker compose up -d --build` (see README.md, "Single-host stack").
 # Settings come from compose/.env (copy .env.example). Only `web` publishes ports.
+# `web` also mounts ../content/audio-out read-only at /audio, which Caddy serves at
+# /audio/ (the lesson audio the README's "Lesson audio" steps synthesize).
 name: bosanski
 
 services:
@@ -27,6 +29,7 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-bosanski}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in compose/.env}@postgres:5432/${POSTGRES_DB:-bosanski}
       AUTO_SEED: "true"
+      AUDIO_BASE_URL: ${AUDIO_BASE_URL:-https://${DOMAIN}/audio}
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +63,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+      - ../content/audio-out:/audio:ro
     ports:
       - "80:80"
       - "443:443"

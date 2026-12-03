@@ -81,6 +81,9 @@ jobs:
           set_var JWT_ACCESS_SECRET "$(openssl rand -hex 32)"
           set_var JWT_REFRESH_SECRET "$(openssl rand -hex 32)"
 
+      - name: Write a sample lesson audio file
+        run: printf 'ID3-D09-sample' > content/audio-out/ci-sample.mp3
+
       - name: Build and boot postgres, backend and web
         working-directory: compose
         run: docker compose up -d --build --wait postgres backend web
@@ -103,6 +106,22 @@ jobs:
           done
           code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/api/courses)
           [ "$code" = 401 ] || fail "/api/courses without a token answered $code"
+          # Lesson audio: only .mp3 files from content/audio-out, as audio/mpeg.
+          code=$(curl -ks -o /tmp/sample.mp3 -D /tmp/hdr -w '%{http_code}' https://localhost/audio/ci-sample.mp3)
+          ctype=$(tr -d '\r' < /tmp/hdr | grep -i '^content-type:' | head -n1 | cut -d' ' -f2- || true)
+          [ "$code" = 200 ] || fail "/audio/ci-sample.mp3 answered $code (Content-Type: ${ctype:--}), want 200"
+          case "$(echo "$ctype" | tr 'A-Z' 'a-z')" in
+            audio/mpeg|audio/mpeg\;*) ;;
+            *) fail "/audio/ci-sample.mp3 answered $code with Content-Type: ${ctype:--}, want audio/mpeg" ;;
+          esac
+          cmp /tmp/sample.mp3 content/audio-out/ci-sample.mp3 || fail "/audio/ci-sample.mp3 body is not the file (status $code, Content-Type: $ctype)"
+          for path in /audio/missing.mp3 /audio/manifest.json; do
+            code=$(curl -ks -o /dev/null -D /tmp/hdr -w '%{http_code}' "https://localhost$path")
+            ctype=$(tr -d '\r' < /tmp/hdr | grep -i '^content-type:' | head -n1 | cut -d' ' -f2- || true)
+            [ "$code" = 404 ] || fail "$path answered $code (Content-Type: ${ctype:--}), want 404"
+          done
+          got=$(docker compose -f compose/compose.yaml exec -T backend printenv AUDIO_BASE_URL | tr -d '\r')
+          [ "$got" = https://localhost/audio ] || fail "backend AUDIO_BASE_URL is '$got', want https://localhost/audio"
 
       - name: Check basic auth
         working-directory: compose
@@ -123,6 +142,12 @@ jobs:
           [ -n "$ok" ] || fail "/ without credentials never answered 401 (last: $code)"
           code=$(curl -ks -o /dev/null -w '%{http_code}' -u "ci:$pw" https://localhost/)
           [ "$code" = 200 ] || fail "/ with credentials answered $code"
+          code=$(curl -ks -o /dev/null -D /tmp/hdr -w '%{http_code}' https://localhost/audio/ci-sample.mp3)
+          www=$(tr -d '\r' < /tmp/hdr | grep -i '^www-authenticate:' | head -n1 || true)
+          [ "$code" = 401 ] || fail "/audio/ci-sample.mp3 without credentials answered $code (WWW-Authenticate: ${www:--}), want 401"
+          code=$(curl -ks -o /dev/null -D /tmp/hdr -w '%{http_code}' -u "ci:$pw" https://localhost/audio/ci-sample.mp3)
+          ctype=$(tr -d '\r' < /tmp/hdr | grep -i '^content-type:' | head -n1 | cut -d' ' -f2- || true)
+          [ "$code" = 200 ] || fail "/audio/ci-sample.mp3 with credentials answered $code (Content-Type: ${ctype:--}), want 200"
           code=$(curl -ks -o /dev/null -w '%{http_code}' -u "ci:wrong" https://localhost/)
           [ "$code" = 401 ] || fail "/ with a wrong password answered $code"
           code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/health)
