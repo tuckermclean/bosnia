@@ -447,5 +447,52 @@ class ThirdRedTests(unittest.TestCase):
                     self.assertEqual(list(rc.hints), list(whole.hints))
 
 
+PAREN_HISTORY_CASES = [
+    ("Can you say Sarajevo? (Sarajevo)", ""),
+    ("Can you say Sarajevo? (Sarajevo) Dobro je. Hvala.", "Dobro je. Hvala."),
+]
+PAREN_HISTORY_AMBIGUOUS = "Dobro. Try again. (dobro) Kako si? Ja sam dobro."
+GLUED_PAREN = "Kako se zoveš? (Kako se zoveš?)Ja sam Ana. Hvala."
+FOURTH_STREAM_TEXTS = (
+    [t for t, _ in PAREN_HISTORY_CASES]
+    + [PAREN_HISTORY_AMBIGUOUS, GLUED_PAREN,
+       "[[en: Good.]] 5. lekcija je gotova. Bravo.",
+       "* jedan\n\u2022 dva\n`tri`"]
+)
+
+
+class FourthRedTests(unittest.TestCase):
+    def test_ac1_parenthesis_matched_against_text_before_it(self):
+        st = _st()
+        for text, speech in PAREN_HISTORY_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(_norm(r.speech), speech)
+                self.assertEqual(list(r.dropped_english),
+                                 ["Can you say Sarajevo?"])
+        r = st.clean_reply(PAREN_HISTORY_AMBIGUOUS)
+        self.assertNotIn("Try again.", r.speech)
+        self.assertIn("Kako si? Ja sam dobro.", _norm(r.speech))
+
+    def test_ac1_removed_parenthesis_does_not_glue_words(self):
+        st = _st()
+        r = st.clean_reply(GLUED_PAREN)
+        self.assertNotIn("zoveš?Ja", r.speech)
+        self.assertEqual(_norm(r.speech), "Kako se zoveš? Ja sam Ana. Hvala.")
+
+    def test_ac4_fourth_cases_stream_like_whole_reply(self):
+        st = _st()
+        for text in FOURTH_STREAM_TEXTS:
+            whole = st.clean_reply(text)
+            splits = [[text[:i], text[i:]] for i in range(len(text) + 1)]
+            for chunks in splits + [list(text)]:
+                with self.subTest(text=text, chunks=chunks):
+                    total, rc = _stream(st, chunks)
+                    self.assertEqual(_norm(total), _norm(whole.speech))
+                    self.assertEqual(list(rc.hints), list(whole.hints))
+                    self.assertEqual(list(rc.dropped_english),
+                                     list(whole.dropped_english))
+
+
 if __name__ == "__main__":
     unittest.main()
