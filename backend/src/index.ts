@@ -1,4 +1,4 @@
-import { buildApp, SERVER_LOGGER } from "./app.js";
+import { buildApp, serverOptions } from "./app.js";
 import { maybeAutoSeed } from "./auto-seed.js";
 import { createDbHandle } from "./db/client.js";
 import { assertProductionSecretsAreSafe, env, isLocalDb } from "./env.js";
@@ -25,7 +25,7 @@ async function main(): Promise<void> {
       transcriber: createGroqTranscriber(),
       minter: createLiveKitMinter(),
     },
-    { logger: SERVER_LOGGER },
+    serverOptions(env),
   );
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });
