@@ -240,6 +240,12 @@ nodes:
     track: now
     owns: ["backend/test/seed-audio-voices.test.ts"]
     summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
+  - id: B24
+    name: login-password-any-length
+    deps: [B05, B10]
+    track: now
+    owns: ["backend/test/login-password-length.test.ts"]
+    summary: "Login accepts a password of any length from 1 to 256 characters, so a short or wrong password is answered 401 \"Invalid email or password\" after the same Argon2 verify, and the 8-character rule stays on register only."
   - id: A01
     name: app-package
     deps: []
@@ -356,6 +362,12 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-voice.test.tsx"]
     summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
+  - id: A21
+    name: auth-form-messages
+    deps: [A03, A04]
+    track: now
+    owns: ["app/__tests__/auth-form-messages.test.tsx"]
+    summary: "Sign in answers a 400 with \"Check your email and password.\" and sign up with what is wrong, read from the 400's issue paths (an invalid email, a password under 8 characters), so neither screen ever shows the bare \"Validation error\"."
   - id: V01
     name: voice-package
     deps: []
