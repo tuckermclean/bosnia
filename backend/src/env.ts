@@ -45,6 +45,7 @@ const schema = z.object({
   // of addresses, CIDR ranges or names such as "uniquelocal". Empty => default.
   TRUSTED_PROXIES: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("uniquelocal")),
 
+  GROQ_TRANSLATE_MODEL: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("openai/gpt-oss-120b")),
   GROQ_API_KEY: z.string().optional().default(""),
   AZURE_SPEECH_KEY: z.string().optional().default(""),
   AZURE_SPEECH_REGION: z.string().optional().default(""),

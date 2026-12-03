@@ -26,6 +26,8 @@ export interface BuildAppOptions {
   trustProxy?: string[];
   /** Limit on register, login and refresh per client address and route; absent: no limit. */
   authRateLimit?: { max: number; timeWindowMs: number };
+  /** Limit on tutor translation per signed-in user; absent: no limit. */
+  translateRateLimit?: { max: number; timeWindowMs: number };
 }
 
 export interface ServerSettings {
@@ -42,6 +44,7 @@ export function serverOptions(settings: ServerSettings): BuildAppOptions {
       max: settings.AUTH_RATE_LIMIT_MAX,
       timeWindowMs: settings.AUTH_RATE_LIMIT_WINDOW_SECONDS * 1000,
     },
+    translateRateLimit: { max: 30, timeWindowMs: 60_000 },
   };
   const raw = settings.TRUSTED_PROXIES.trim();
   if (raw.toLowerCase() !== "none") {
@@ -57,7 +60,7 @@ export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyI
 
   app.register(cors, { origin: true });
   app.register(helmet);
-  if (options.authRateLimit) {
+  if (options.authRateLimit || options.translateRateLimit) {
     app.register(rateLimit, {
       global: false,
       keyGenerator: (request) => request.ip,
@@ -106,7 +109,15 @@ export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyI
   courseRoutes(app, deps);
   progressRoutes(app, deps);
   pronunciationRoutes(app, deps);
-  tutorRoutes(app, deps);
+  const translateLimit = options.translateRateLimit && {
+    max: options.translateRateLimit.max,
+    timeWindow: options.translateRateLimit.timeWindowMs,
+  };
+  if (translateLimit) {
+    app.register(async (instance) => tutorRoutes(instance, deps, translateLimit));
+  } else {
+    tutorRoutes(app, deps);
+  }
 
   return app;
 }
