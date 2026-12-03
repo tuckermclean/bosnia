@@ -282,5 +282,131 @@ class PurityTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
+# Second RED: hint and parenthesis spans, line-start marks, Bosnian words, spacing.
+HINT_SPAN_CASES = [
+    (
+        "Ja sam Ana. [[en: I am Ana. And you?]] A ti?",
+        "Ja sam Ana. A ti?",
+        ["I am Ana. And you?"],
+    ),
+    (
+        "Kako se zoveš? [[en: What's your name? Tell me.]]",
+        "Kako se zoveš?",
+        ["What's your name? Tell me."],
+    ),
+]
+PAREN_SPAN_CASES = [
+    ("Ja sam Ana (iz Sarajeva. Iz Bosne).", "Ja sam Ana iz Sarajeva. Iz Bosne.", []),
+    ("Ja sam Ana (). Dobro.", "Ja sam Ana. Dobro.", []),
+]
+ORDINAL_CASES = [
+    ("Odlično! 5. lekcija je gotova.", "Odlično! 5. lekcija je gotova.", []),
+    ("Dobro. 3. mjesto je moje.", "Dobro. 3. mjesto je moje.", []),
+]
+BOSNIAN_WORD_CASES = [
+    ("One su same.", "One su same.", []),
+    ("Ten je lijep.", "Ten je lijep.", []),
+]
+SPACING_CASES = [
+    ("Dobro [[en: Good]]. Kako si?", "Dobro. Kako si?", ["Good"]),
+    ("Dobro.[[en: Good.]]Kako si?", "Dobro. Kako si?", ["Good."]),
+    ("Zovem se Ana_Marija.", "Zovem se Ana_Marija.", []),
+]
+SECOND_CASES = HINT_SPAN_CASES + PAREN_SPAN_CASES + ORDINAL_CASES + BOSNIAN_WORD_CASES + SPACING_CASES
+DASH_AFTER_SENTENCE = "Dobro. - Kako si?"
+
+
+class SecondRedWholeTests(unittest.TestCase):
+    def test_ac2_closed_hint_with_sentence_end_removed_whole(self):
+        st = _st()
+        for text, speech, hints in HINT_SPAN_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+                self.assertEqual(list(r.dropped_english), [])
+
+    def test_ac1_parenthesis_with_sentence_end_keeps_text_without_brackets(self):
+        st = _st()
+        for text, speech, hints in PAREN_SPAN_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+                self.assertNotIn("(", r.speech)
+                self.assertNotIn(")", r.speech)
+
+    def test_ac1_list_marks_only_at_line_start(self):
+        st = _st()
+        for text, speech, hints in ORDINAL_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+
+    def test_ac1_dash_after_sentence_keeps_words(self):
+        st = _st()
+        r = st.clean_reply(DASH_AFTER_SENTENCE)
+        self.assertIn("Dobro.", r.speech)
+        self.assertIn("Kako si?", r.speech)
+
+    def test_ac3_common_bosnian_words_not_english(self):
+        st = _st()
+        for text, speech, hints in BOSNIAN_WORD_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.dropped_english), [])
+
+    def test_ac1_spacing_around_removed_spans_and_underscore_in_word(self):
+        st = _st()
+        for text, speech, hints in SPACING_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(_norm(r.speech), speech)
+                self.assertEqual(list(r.hints), hints)
+        self.assertEqual(st.clean_reply("Dobro [[en: Good]]. Kako si?").speech,
+                         "Dobro. Kako si?")
+        self.assertEqual(st.clean_reply("Zovem se Ana_Marija.").speech,
+                         "Zovem se Ana_Marija.")
+
+
+class SecondRedStreamingTests(unittest.TestCase):
+    def _check(self, st, whole, chunks):
+        total, rc = _stream(st, chunks)
+        self.assertEqual(_norm(total), _norm(whole.speech), f"chunks={chunks!r}")
+        self.assertEqual(list(rc.hints), list(whole.hints), f"chunks={chunks!r}")
+
+    def test_ac4_second_cases_every_two_chunk_split(self):
+        st = _st()
+        for text, speech, hints in SECOND_CASES:
+            whole = st.clean_reply(text)
+            with self.subTest(text=text, whole=True):
+                self.assertEqual(_norm(whole.speech), speech)
+            for i in range(len(text) + 1):
+                with self.subTest(text=text, split=i):
+                    self._check(st, whole, [text[:i], text[i:]])
+
+    def test_ac4_second_cases_one_character_at_a_time(self):
+        st = _st()
+        for text, speech, hints in SECOND_CASES:
+            whole = st.clean_reply(text)
+            with self.subTest(text=text):
+                self.assertEqual(_norm(whole.speech), speech)
+                self._check(st, whole, list(text))
+
+    def test_ac4_dash_after_sentence_streams_like_whole_reply(self):
+        st = _st()
+        text = DASH_AFTER_SENTENCE
+        whole = st.clean_reply(text)
+        for i in range(len(text) + 1):
+            with self.subTest(split=i):
+                self._check(st, whole, [text[:i], text[i:]])
+        with self.subTest(split="chars"):
+            self._check(st, whole, list(text))
+        self.assertIn("Dobro.", whole.speech)
+        self.assertIn("Kako si?", whole.speech)
+
+
 if __name__ == "__main__":
     unittest.main()
