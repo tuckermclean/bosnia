@@ -20,6 +20,14 @@ const credentials = z.object({
   password: z.string().min(8).max(256),
 });
 
+// Login accepts any password length 1-256: a short password is a wrong
+// password (401), not a malformed request. Same upper bound as register.
+const loginCredentials = z.object({
+  email: z.string().email(),
+  // Upper bound guards against Argon2-cost DoS from pathologically long inputs.
+  password: z.string().min(1).max(256),
+});
+
 // A valid Argon2 hash computed once at module load, verified against on login
 // attempts for emails that don't exist — so failing on an unknown email costs
 // the same wall-clock time as failing on a wrong password, and login timing
@@ -69,7 +77,7 @@ export function authRoutes(
   });
 
   app.post("/api/auth/login", limited, async (request) => {
-    const { email, password } = credentials.parse(request.body);
+    const { email, password } = loginCredentials.parse(request.body);
     const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
     const user = rows[0];
     if (!user) {
