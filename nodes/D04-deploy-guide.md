@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | B02, B03, D02, D03 | B12, B13, B19, D05 | S |
+| done | B02, B03, D02, D03 | B12, B13, B19, B25, D05 | S |
 
 **Owns:** `DEPLOY.md`
 

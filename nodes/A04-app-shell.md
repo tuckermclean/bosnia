@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03 | A07, A08, A09, A11, A15, A18, A22 | M |
+| done | A02, A03 | A07, A08, A09, A11, A15, A18, A19, A21, A22 | M |
 
 **Owns:** `app/src/state/`, `app/app/_layout.tsx`, `app/app/index.tsx`, `app/app/(auth)/`, `app/app/(tabs)/_layout.tsx`
 
