@@ -40,10 +40,11 @@ its context` and `voice-agent builds from voice-agent/Dockerfile in voice-agent/
 go and answered, on issue #76
 (<https://github.com/tuckermclean/bosnia/issues/76#issuecomment-7381979466>): "Q1 a: the published images go in
 `compose.yaml` and the builds move to `compose.build.yaml`. I approve changing D07-AC-2's two build cases to
-read the build from `compose.build.yaml`." The approval covers only those two cases: each reads the service's
-`build:` from `compose/compose.build.yaml` instead of `compose/compose.yaml`, and keeps its name and its
-assertions. A helper that reads the override may be added to the file. No other line of that test changes.
-The node's PR quotes this approval.
+read the build from `compose.build.yaml`." The approval covers only those two cases, and in each only its
+`buildOf(service(...))` line: `backend/test/compose-stack.test.ts:208` (`backend`) and `:227` (`voice-agent`)
+change to read the service's `build:` from `compose/compose.build.yaml` instead of `compose/compose.yaml`. The
+two cases keep their names and their assertions. These two lines are the only lines of the file that change or
+are removed; a helper that reads the override is added as new lines only. The node's PR quotes this approval.
 
 ## Tests
 
@@ -111,7 +112,9 @@ unchanged.
   - after the boot, a check that the running backend container's image was built on the runner: its
     `docker image inspect` has no `RepoDigests` (a pulled image has one);
   - the job's other steps and checks, and the workflow's other two jobs, do not change.
-- `backend/test/compose-stack.test.ts` (D07): the two build cases, as approved above.
+- `backend/test/compose-stack.test.ts` (D07): lines 208 and 227, the two build cases' `buildOf(service(...))`
+  lines, as approved above, plus the added lines of a helper that reads the override; no other line changes
+  or is removed.
 - Spec amendment in the node's PR: D07-AC-2's *Verify* says its two build cases read
   `compose/compose.build.yaml` since D11.
 - `backend/test/compose-images.test.ts`: new, the cases above.
@@ -120,7 +123,7 @@ unchanged.
 ## Gate
 
 - **D11-AC-1** — `compose/compose.yaml` runs `backend` and `voice-agent` from `ghcr.io/${IMAGE_OWNER:-tuckermclean}/ljiljan-<name>:${IMAGE_TAG:-latest}` with no `build`, and `web` and `postgres` are as before. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-images.test.ts` (the published-by-default case).
-- **D11-AC-2** — `compose/compose.build.yaml` builds `backend` from `backend/Dockerfile` with the repository root as its context and `voice-agent` from `voice-agent/Dockerfile` in `voice-agent/`, each with `pull_policy: build`, and sets nothing else; D07's two build cases read the build from it, with their names and assertions unchanged. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-images.test.ts test/compose-stack.test.ts` (the build override case and D07's two build cases), and the reviewer reads the diff of `compose-stack.test.ts` against the approval.
+- **D11-AC-2** — `compose/compose.build.yaml` builds `backend` from `backend/Dockerfile` with the repository root as its context and `voice-agent` from `voice-agent/Dockerfile` in `voice-agent/`, each with `pull_policy: build`, and sets nothing else; D07's two build cases read the build from it, with their names and assertions unchanged: of `backend/test/compose-stack.test.ts`, only lines 208 and 227 change and nothing is removed. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-images.test.ts test/compose-stack.test.ts` (the build override case and D07's two build cases), and the reviewer reads the diff of `compose-stack.test.ts` against the approval.
 - **D11-AC-3** — `compose/.env.example` names `IMAGE_OWNER` (`tuckermclean`), `IMAGE_TAG` (unset, so `latest`) and a commented-out `COMPOSE_FILE=compose.yaml:compose.build.yaml`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-images.test.ts` (the settings case), and D07's settings case in `test/compose-stack.test.ts`.
 - **D11-AC-4** — The `compose-stack` job turns the build override on in the `compose/.env` it writes and pulls no image of the backend or the voice agent. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-images.test.ts` (the CI boot case).
 - **D11-AC-5** — On the node's pull request, the `compose-stack` job's `docker compose config` check shows the published images and no build for `backend` and `voice-agent` by default and their builds with the override, the backend container it boots runs an image with no `RepoDigests`, and the job's existing checks pass. The PR records the job's outcome, the outcomes of the workflow's other two jobs and the run's URL. *Verify:* the `Images` run on the PR's head commit, recorded in the PR; unpinned (the workflow's own run, not a test).

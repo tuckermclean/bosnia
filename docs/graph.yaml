@@ -492,10 +492,10 @@ nodes:
     deps: [D02, D06, B11, V07]
     track: now
     owns: ["backend/test/image-platforms.test.ts"]
-    summary: "Release builds and publishes the backend and voice-agent images for linux/amd64 and linux/arm64 as one manifest list (QEMU and buildx), and the Images workflow's two image jobs build both platforms on each pull request without pushing, so an arm64 break fails on the PR; a backend test checks the platforms of every build step in both workflows."
+    summary: "Release builds and publishes the backend and voice-agent images for linux/amd64 and linux/arm64 as one manifest list (QEMU and buildx) and fails unless each pushed digest lists both platforms, and the Images workflow's two image jobs build both platforms on each pull request without pushing, so an arm64 break fails on the PR; a backend test checks the platforms of every build step in both workflows."
   - id: D13
     name: compose-proxy-mode
     deps: [D11, D07, D08, D09, D06, R02, B19]
     track: now
     owns: ["backend/test/compose-proxy-mode.test.ts"]
-    summary: "BEHIND_PROXY=on in compose/.env makes the compose stack's Caddy serve DOMAIN over plain HTTP on port 80 with no certificate and no redirect, with the same routing and basic auth as the default HTTPS mode, and in that mode only it trusts private-range peers and keys each request by its CF-Connecting-IP, which reaches B19's limiter; the Images job checks the mode and that two tunnel clients are counted apart, and the README documents a throwaway test through a Cloudflare Quick Tunnel."
+    summary: "BEHIND_PROXY=on in compose/.env makes the compose stack's Caddy serve DOMAIN over plain HTTP on port 80 with no certificate and no redirect, with the same Caddyfile site block (routing and basic auth) as the default HTTPS mode, and in that mode only it trusts private-range peers and keys each request by its CF-Connecting-IP, which reaches B19's limiter; the Images job checks the mode and that two tunnel clients are counted apart, and the README documents a throwaway test through a Cloudflare Quick Tunnel."

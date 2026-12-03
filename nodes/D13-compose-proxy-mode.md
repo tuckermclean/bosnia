@@ -22,10 +22,13 @@ share one count, and ten sign-ins a minute would cover the whole site (the owner
 This node adds a proxy mode, one setting in `compose/.env`:
 
 - **`BEHIND_PROXY=on`.** Caddy serves `DOMAIN` over plain HTTP on port 80: no certificate, no redirect, no
-  HTTPS listener for it. The routing (`/api/*` and `/health` to the backend, `/audio/` from the audio folder,
-  the export with its `index.html` fallback) and basic auth (`BASIC_AUTH`, D08's rule) are the same as in the
-  default mode: both modes use one copy of them. The web build still uses `https://${DOMAIN}`: the tunnel serves
-  HTTPS to the browser.
+  HTTPS listener for it. The Caddyfile's site block does not change: its address line stays `{$DOMAIN} {`, and
+  the routing (`/api/*` and `/health` to the backend, `/audio/` from the audio folder, the export with its
+  `index.html` fallback) and basic auth (`BASIC_AUTH`, D08's rule) stay inline in it, so both modes use that one
+  block. The mode changes only the address Caddy reads into it: `web`'s start command sets `DOMAIN` to
+  `http://` followed by its value inside the container when `BEHIND_PROXY` is `on`, then runs Caddy as the
+  `caddy:2` image does, and Caddy serves a site address with the `http://` scheme over plain HTTP on port 80.
+  The web build still uses `https://${DOMAIN}`: the tunnel serves HTTPS to the browser.
 - **The client address in that mode.** Caddy trusts peers in the private ranges (`trusted_proxies static
   private_ranges`) and takes the client address from their `CF-Connecting-IP` header
   (`client_ip_headers CF-Connecting-IP`). The backend gets that address as the rightmost address of
@@ -36,24 +39,30 @@ This node adds a proxy mode, one setting in `compose/.env`:
 - **`BEHIND_PROXY=off`**, the default (also when unset): everything is as today, and Caddy ignores
   `CF-Connecting-IP`.
 
-The README documents a throwaway test through a Cloudflare Quick Tunnel. After the merge, the owner updates
-issue #72's steps to use the new `.env` lines in place of the hand edits.
+The README documents a throwaway test through a Cloudflare Quick Tunnel. The node's PR comments on issue #72
+with the `compose/.env` lines that replace that issue's hand edits of `compose.yaml` and the `Caddyfile`
+(`DOMAIN`, `BEHIND_PROXY=on`, `BASIC_AUTH=on` with its user and hash, and D11's image settings), and links the
+comment in the PR.
 
-**Owner's approval.** D07-AC-4's *Verify* names the Caddy cases of `backend/test/compose-stack.test.ts`, so its
-lines are frozen. Its case `serves the DOMAIN site and proxies /api/* and /health to backend:3000` requires the
-main Caddyfile to have a site line that starts with `{$DOMAIN}` (`/^\s*\{\$DOMAIN(:[^}]*)?\}[^\n{]*\{/m`). On
-2026-12-03 the owner answered, on issue #76
-(<https://github.com/tuckermclean/bosnia/issues/76#issuecomment-7381979466>): "Q2: approve. D12 may change
-D07-AC-4's one site-address `expect(main).toMatch(...)` line to accept `{$DOMAIN}` plus a mode-chosen scheme or
-port." (The question's D12 is this node: the ID went to the next free number.) The approval covers that one
-line and nothing else:
-- if the main Caddyfile still has a line the regex matches (the default mode's `{$DOMAIN} {`, say, beside
-  `http://{$DOMAIN} {` for the proxy mode), the line stays as it is;
-- otherwise the tester changes only that `expect(main).toMatch(...)` line, so that it accepts a site address
-  made of `{$DOMAIN}` and a scheme or port chosen by the mode, and the node's PR notes on D07-AC-4's *Verify*
-  that its site-address part is checked by the changed line since D13.
+**Why this shape.** Three frozen tests fix the Caddyfile's site line and `web`'s `DOMAIN`:
+- D09-AC-2's cases (`audioHandle()`, `backend/test/compose-audio.test.ts:130-142`) take the first line of
+  `compose/Caddyfile` that starts with `{$DOMAIN}` and has a `{` (the regex at line 132), and need the
+  `/audio/*` handle inside that block's own text (lines 134-136);
+- D07-AC-4's site case (`backend/test/compose-stack.test.ts:294`) needs the same line;
+- D08-AC-2 (`backend/test/compose-basic-auth.test.ts:109`) needs `web`'s `DOMAIN` in `compose.yaml` to be
+  exactly `${DOMAIN:?<message>}`.
 
-No other line of D07's test, and no line of D08's or D09's tests, changes. The node's PR quotes this approval.
+A site line with a scheme or port chosen by the mode, or a `{$DOMAIN} { import app }` site that imports the
+routing from a snippet, fails D09's three cases; a mode-chosen `DOMAIN` value in `compose.yaml` fails D08's.
+So the scheme is added when the container starts, after Compose has read `DOMAIN`, and no line of D07's, D08's
+or D09's tests changes.
+
+**The owner's approval is not used.** On 2026-12-03 the owner approved, on issue #76
+(<https://github.com/tuckermclean/bosnia/issues/76#issuecomment-7381979466>, "Q2: approve"), changing D07-AC-4's
+one site-address line, `backend/test/compose-stack.test.ts:294`, to accept a site address with a mode-chosen
+scheme or port. This shape keeps that line as it is: line 294 does not change, and no line of
+`backend/test/compose-stack.test.ts`, `backend/test/compose-basic-auth.test.ts` or
+`backend/test/compose-audio.test.ts` changes.
 
 ## Tests
 
@@ -64,31 +73,44 @@ to the test file as D07's test does: `compose/compose.yaml` parsed with the `yam
 
 - **The setting.** `web`'s environment sets `BEHIND_PROXY` to `${BEHIND_PROXY:-off}`, and
   `compose/.env.example` has `BEHIND_PROXY=off`.
+- **The start command.** `web`'s `command` (a list or a string) runs `/bin/sh -c` with a script that names
+  `$$BEHIND_PROXY`, `on`, `http://` and `$$DOMAIN` (the `$` doubled, so Compose leaves them to the container's
+  shell), assigns and exports `DOMAIN`, and ends with `exec caddy run --config /etc/caddy/Caddyfile --adapter
+  caddyfile`.
 - **The switch.** The main Caddyfile reads `{$BEHIND_PROXY:off}`, so an unset setting is the default mode.
-- **One copy of the routing.** Across the Caddyfile text, each of these appears exactly once: the import of
-  `basic_auth_{$BASIC_AUTH:off}`, the `/api/*` handle, the `/health` handle, the `/audio/*` handle and the
-  `try_files {path} /index.html` line. Both modes therefore use the same routing and the same basic auth.
-- **Plain HTTP for DOMAIN.** The Caddyfile text has a site address made of `{$DOMAIN}` with the `http://`
-  scheme or the port `:80`.
+- **One site block.** The Caddyfile has exactly one site block (a top-level block that is neither a snippet
+  `(name)` nor the global options block), and its address line is `{$DOMAIN} {`; no site address in the
+  Caddyfile text has the `http://` scheme or the port `:80`. Across the Caddyfile text, each of these appears
+  exactly once, inside that block: the import of `basic_auth_{$BASIC_AUTH:off}`, the `/api/*` handle, the
+  `/health` handle, the `/audio/*` handle and the `try_files {path} /index.html` line. Both modes therefore use
+  the same routing and the same basic auth.
 - **The client address.** The Caddyfile text names `trusted_proxies` with `static private_ranges` and
-  `client_ip_headers` with `CF-Connecting-IP`.
+  `client_ip_headers` with `CF-Connecting-IP`, both outside the site block.
 
-The test fails on `main` today: nothing reads `BEHIND_PROXY` and no site is served over plain HTTP. D07's Caddy
-cases (with at most the one approved line changed), D08's `backend/test/compose-basic-auth.test.ts`, D09's
-`backend/test/compose-audio.test.ts` and D11's `backend/test/compose-images.test.ts` keep passing.
+The test fails on `main` today: nothing reads `BEHIND_PROXY` and `web` has no start command. D07's
+`backend/test/compose-stack.test.ts`, D08's `backend/test/compose-basic-auth.test.ts`, D09's
+`backend/test/compose-audio.test.ts` and D11's `backend/test/compose-images.test.ts` keep passing unchanged.
 
 ## Changes
 
-- `compose/Caddyfile`: the mode switch. One way: the site's contents (`encode`, the basic-auth import, the
-  handles) move into one snippet, and two small snippets chosen by `import site_{$BEHIND_PROXY:off}` at the top
-  level hold the site blocks, `{$DOMAIN} { import app }` for `off` and `http://{$DOMAIN} { import app }` for `on`;
-  the proxy mode's `servers` options (`trusted_proxies static private_ranges`,
-  `client_ip_headers CF-Connecting-IP`) apply to that mode only, for example in a global options block chosen
-  the same way. Any other form is fine if the Caddy cases, the static test and the CI checks below hold. The
-  header comment states the two modes, what the proxy mode trusts and why. The basic-auth snippets and D08's
-  rule, the handles and their order do not change.
-- `compose/compose.yaml`: `web`'s environment gains `BEHIND_PROXY: ${BEHIND_PROXY:-off}`. Nothing else
-  changes; the ports stay 80 and 443.
+- `compose/Caddyfile`: the `{$DOMAIN} {` site block (`encode`, the basic-auth import, the handles and their
+  order), the basic-auth snippets and D08's rule do not change. Added before the site block: a snippet
+  `(proxy_on)` holding `servers { trusted_proxies static private_ranges` and
+  `client_ip_headers CF-Connecting-IP }`, an empty snippet `(proxy_off)`, and a global options block, the
+  file's first block (snippet definitions do not count), holding `import proxy_{$BEHIND_PROXY:off}`. So the
+  `servers` options apply in the proxy mode only, and a value other than `on` or `off` names no snippet and Caddy
+  refuses to start. Any other form is fine if D07's, D08's and D09's cases, the static test and the CI checks
+  below hold. The header comment states the two modes, that the `http://` scheme comes from `web`'s start
+  command, what the proxy mode trusts and why.
+- `compose/compose.yaml`, `web`:
+  - its environment gains `BEHIND_PROXY: ${BEHIND_PROXY:-off}`;
+  - it gains the start command, for example
+    `command: ["/bin/sh", "-c", "if [ \"$$BEHIND_PROXY\" = on ]; then DOMAIN=\"http://$$DOMAIN\"; export DOMAIN; fi; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]`:
+    the `caddy:2` image's own command (which has `/bin/sh`) behind the mode switch, with `exec` so Caddy stays
+    the container's first process and gets its stop signal.
+
+  `DOMAIN: ${DOMAIN:?…}`, the build argument `https://${DOMAIN}`, the volumes and the ports (80 and 443) do not
+  change.
 - `compose/.env.example`, the Web section: `BEHIND_PROXY=off` with a comment: `on` serves `DOMAIN` over plain HTTP
   on port 80 for a tunnel or proxy that terminates TLS (no certificate, no redirect), keys the rate limit on the
   tunnel's `CF-Connecting-IP`, and is exactly `on` or `off`. The comment on `DOMAIN` says that behind a tunnel it
@@ -96,8 +118,9 @@ cases (with at most the one approved line changed), D08's `backend/test/compose-
 - `README.md`, the single-host stack section:
   - a **Behind a tunnel or proxy** item: what `BEHIND_PROXY=on` does; that the web build still uses
     `https://<domain>`; that Caddy then trusts `CF-Connecting-IP` from private-range peers, so the auth rate
-    limit counts each client apart behind Cloudflare; and that the host's port 80 then answers plain HTTP to
-    anyone who reaches it directly;
+    limit counts each client apart behind Cloudflare; that the host's port 80 then answers plain HTTP to
+    anyone who reaches it directly; and that after changing the mode or the Caddyfile, `web` is recreated
+    (`docker compose up -d --force-recreate web`), not reloaded with `caddy reload`;
   - a **Throwaway test through a Cloudflare Quick Tunnel** item, in order: run
     `cloudflared tunnel --url http://localhost:80` and note the `https://<name>.trycloudflare.com` host it
     prints; in `compose/.env` set `DOMAIN` to that host (without `https://`), `BEHIND_PROXY=on` and, since the
@@ -124,20 +147,21 @@ cases (with at most the one approved line changed), D08's `backend/test/compose-
     with only a Bearer token answers 401 with `WWW-Authenticate: Basic`.
 
   The job's existing steps and checks, its teardown and the workflow's other two jobs do not change.
-- `backend/test/compose-stack.test.ts` (D07): at most the one approved line, as above.
+- `backend/test/compose-stack.test.ts` (D07), `backend/test/compose-basic-auth.test.ts` (D08) and
+  `backend/test/compose-audio.test.ts` (D09): no line changes.
 - `backend/test/compose-proxy-mode.test.ts`: new, the cases above.
 - `backend/src/`, `app/`, `compose/web.Dockerfile`, `deploy/`, `DEPLOY.md`, `ci.yml` and `release.yml` do not
   change.
 
 ## Gate
 
-- **D13-AC-1** — `web` gets `BEHIND_PROXY` (default `off`), `compose/.env.example` names it, and the Caddyfile reads it as `{$BEHIND_PROXY:off}`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-proxy-mode.test.ts` (the setting and switch cases), and D07's settings case in `test/compose-stack.test.ts`.
-- **D13-AC-2** — Both modes use one copy of the routing and the basic-auth import, and the Caddyfile has a plain-HTTP site for `{$DOMAIN}` and the proxy mode's `trusted_proxies static private_ranges` and `client_ip_headers CF-Connecting-IP`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-proxy-mode.test.ts` (the routing, plain HTTP and client address cases).
-- **D13-AC-3** — D07's Caddy cases pass with at most the approved site-address line changed, as the approval in Purpose says; D08's, D09's and D11's tests pass unchanged. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts test/compose-basic-auth.test.ts test/compose-audio.test.ts test/compose-images.test.ts`, and the reviewer reads the diff of `compose-stack.test.ts` against the approval.
+- **D13-AC-1** — `web` gets `BEHIND_PROXY` (default `off`), `compose/.env.example` names it, the Caddyfile reads it as `{$BEHIND_PROXY:off}`, and `web`'s start command sets `DOMAIN` to `http://$DOMAIN` when it is `on`, then runs `caddy run --config /etc/caddy/Caddyfile --adapter caddyfile` with `exec`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-proxy-mode.test.ts` (the setting, start command and switch cases), and D07's settings case in `test/compose-stack.test.ts`.
+- **D13-AC-2** — The Caddyfile has one site block, `{$DOMAIN} {`, holding the routing and the basic-auth import once each, and no site address with `http://` or `:80`; the proxy mode's `trusted_proxies static private_ranges` and `client_ip_headers CF-Connecting-IP` are outside that block. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-proxy-mode.test.ts` (the site block and client address cases).
+- **D13-AC-3** — D07's, D08's, D09's and D11's tests pass, and no line of `backend/test/compose-stack.test.ts` (line 294 included), `backend/test/compose-basic-auth.test.ts` or `backend/test/compose-audio.test.ts` changes. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts test/compose-basic-auth.test.ts test/compose-audio.test.ts test/compose-images.test.ts`, and the reviewer checks that `git diff main -- backend/test/compose-stack.test.ts backend/test/compose-basic-auth.test.ts backend/test/compose-audio.test.ts` prints nothing.
 - **D13-AC-4** — On the node's pull request, the `compose-stack` job's existing checks pass in the default mode, where requests with different `CF-Connecting-IP` values count as one client. In proxy mode, `/health` answers 200 `{"ok":true}` over plain HTTP with no redirect, `/`, `/sign-in`, `/api/courses` and the sample audio answer as in the default mode, and no certificate is served on 443. *Verify:* the `Images` run on the PR's head commit, recorded in the PR; unpinned (the workflow's own run, not a test).
 - **D13-AC-5** — On the node's pull request, in proxy mode, the 11th login inside a minute with `CF-Connecting-IP: 198.51.100.1` is answered 429 and a login with `CF-Connecting-IP: 198.51.100.2` right after is not. *Verify:* the `Images` run on the PR's head commit, recorded in the PR; unpinned.
 - **D13-AC-6** — On the node's pull request, in proxy mode with basic auth on, `/` answers 401 without the credentials and 200 with them, `/health` 200 without them, a Bearer call to `/api/courses` 200, and login with only a Bearer token Caddy's 401. The PR records the job's outcome, the outcomes of the workflow's other two jobs and the run's URL. *Verify:* the `Images` run on the PR's head commit, recorded in the PR; unpinned.
-- **D13-AC-7** — The README's single-host section has the proxy-mode item and the Cloudflare Quick Tunnel walkthrough (`cloudflared tunnel --url http://localhost:80`, `DOMAIN` set to the trycloudflare host, `BEHIND_PROXY=on`, basic auth on, `docker compose up -d --build`, teardown with `docker compose down -v`), and `compose/.env.example`'s comments say what the mode does. *Verify:* the reviewer reads both against `compose/Caddyfile`.
+- **D13-AC-7** — The README's single-host section has the proxy-mode item and the Cloudflare Quick Tunnel walkthrough (`cloudflared tunnel --url http://localhost:80`, `DOMAIN` set to the trycloudflare host, `BEHIND_PROXY=on`, basic auth on, `docker compose up -d --build`, teardown with `docker compose down -v`), and `compose/.env.example`'s comments say what the mode does. The node's PR links its comment on issue #72 that gives the `compose/.env` lines replacing that issue's hand edits. *Verify:* the reviewer reads both against `compose/Caddyfile` and `compose/compose.yaml`, and reads the linked comment.
 - **D13-AC-8** — The `compose-stack` job uses no secret, logs in nowhere and pushes nothing; the workflow's other two jobs, `backend/src/`, `app/`, `compose/web.Dockerfile`, `deploy/`, `DEPLOY.md`, `ci.yml` and `release.yml` are unchanged. The four `CI` jobs and the backend's typecheck pass. *Verify:* the reviewer diffs those files with `main` (`grep -n 'secrets\.\|login-action\|push: true' .github/workflows/images.yml` prints nothing), and CI's evidence in the PR.
 
 ## Risks
@@ -145,6 +169,11 @@ cases (with at most the one approved line changed), D08's `backend/test/compose-
 - A real tunnel is not checked in CI. The owner records a post-merge check through a Cloudflare Quick Tunnel
   (OD7): the app loads at the trycloudflare host with no redirect loop, sign-in works with basic auth on, and
   two clients on different networks are counted apart. CI sends `CF-Connecting-IP` from the runner itself.
+- The `http://` scheme exists only in the environment of the process the start command runs. A `caddy adapt`
+  or `caddy reload` run by hand with `docker compose exec web` reads the container's own `DOMAIN`, without the
+  scheme, and would switch a running proxy-mode Caddy to HTTPS. The README says to recreate `web` instead.
+- The start command replaces the `caddy:2` image's default command. If a later image changes how Caddy is run
+  or drops `/bin/sh`, `web` stops starting, which the `compose-stack` job's boot catches.
 - `cloudflared` passes the public host name as `Host` by default; a tunnel set to rewrite it would reach no
   site, since Caddy matches `DOMAIN`. The README's walkthrough uses the defaults.
 - In proxy mode the host's port 80 serves the site over plain HTTP to anyone who reaches it, and basic auth
