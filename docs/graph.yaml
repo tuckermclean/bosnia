@@ -97,6 +97,12 @@ nodes:
     track: now
     owns: ["content/test/audio-voices.test.ts"]
     summary: "The audio synthesis reads a voice list (AZURE_TTS_VOICES, default the one voice of AZURE_TTS_VOICE or bs-BA-VesnaNeural) and records every text once per voice in the manifest, adopting a <hash>.mp3 already in the audio folder without a request, so a keyed run with two voices writes both files per text and a rerun synthesizes nothing; audioHash stays the first voice's hash, and the docs name the setting."
+  - id: C10
+    name: exercise-string-audio
+    deps: [C06, C09, C01]
+    track: now
+    owns: ["content/test/exercise-string-audio.test.ts"]
+    summary: "The audio synthesis also records, by their exact text and once per voice of the list, the Bosnian strings of the other exercises (a multiple-choice prompt, its choices unless the direction is bs->en, a word bank's tiles and answer, each match pair's bs), so the seed's lookup by text finds a recording for each; no audioHash is stamped for them, a rerun requests nothing, and the content README says which texts are recorded."
   - id: B01
     name: backend-package
     deps: [R01]
