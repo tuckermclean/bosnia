@@ -14,6 +14,13 @@ function loadEnvFileIfPresent(path: string): void {
 loadEnvFileIfPresent(new URL("../../.env", import.meta.url).pathname);
 loadEnvFileIfPresent(new URL("../.env", import.meta.url).pathname);
 
+function positiveWhole(fallback: number) {
+  return z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.coerce.number().int().positive().default(fallback),
+  );
+}
+
 const schema = z.object({
   // Empty DATABASE_URL => local/test mode using in-process PGlite.
   DATABASE_URL: z.string().optional().default(""),
@@ -30,6 +37,15 @@ const schema = z.object({
   JWT_REFRESH_SECRET: z.string().min(1).default("dev-refresh-secret-change-me"),
   PORT: z.coerce.number().default(3000),
 
+  // Rate limit on register, login and refresh, per client address and route.
+  // Empty or unset => the default; anything but a positive whole number throws.
+  AUTH_RATE_LIMIT_MAX: positiveWhole(10),
+  AUTH_RATE_LIMIT_WINDOW_SECONDS: positiveWhole(60),
+  // Proxies whose X-Forwarded-For is trusted: "none", or a comma-separated list
+  // of addresses, CIDR ranges or names such as "uniquelocal". Empty => default.
+  TRUSTED_PROXIES: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("uniquelocal")),
+
+  GROQ_TRANSLATE_MODEL: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("openai/gpt-oss-120b")),
   GROQ_API_KEY: z.string().optional().default(""),
   AZURE_SPEECH_KEY: z.string().optional().default(""),
   AZURE_SPEECH_REGION: z.string().optional().default(""),

@@ -26,6 +26,7 @@ export interface ExercisePayload {
   choices?: string[];
   pairs?: { bs: string; en: string }[];
   targetPhrase?: string;
+  audio?: { voice: string; url: string }[];
   audioUrl?: string;
   translationDirection?: "bs->en" | "en->bs";
 }
