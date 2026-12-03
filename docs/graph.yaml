@@ -448,7 +448,7 @@ nodes:
     summary: "Sign in answers a 400 with \"Check your email and password.\" and sign up with what is wrong, read from the 400's issue paths (an invalid email, a password under 8 characters), so neither screen ever shows the bare \"Validation error\"."
   - id: A22
     name: session-runner
-    deps: [A03, A04, A06, A07, A18, B31]
+    deps: [A03, A04, A06, A07, A18, A20, B31]
     track: now
     owns: ["app/app/session/", "app/src/features/session/", "app/__tests__/session-runner.test.tsx"]
     summary: "With the lesson mode sessions (kept in a zustand store that getCourses fills), an unlocked skill on the Learn tab opens a new session; the session screen renders its exercises with the five lesson components and each exercise's voice slot, posts each raw answer (a new optional onAnswer) and counts the server's verdict, resumes a reloaded session at its first unanswered exercise, and completes it; in the fixed mode the skill opens its first lesson as today, and Home adds no react-query hook."

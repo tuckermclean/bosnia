@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A04, A06, A07, A18, B31 | A23 | M |
+| now | A03, A04, A06, A07, A18, A20, B31 | A23 | M |
 
 **Owns:** `app/app/session/`, `app/src/features/session/`, `app/__tests__/session-runner.test.tsx`
 **Resolves:** #103
@@ -118,7 +118,7 @@ The test fails on `main`: there is no session screen, and a skill always opens i
 ## Risks
 
 - Until the switch (OD10), a learner sees sessions only on a server run with `LESSON_MODE=sessions`.
-- A19 and A20 (issue #98, planned in spec PR #100) are not in the graph yet: A20 joins this node's deps once both are
-  in the graph, and until then the slot rule above is written out here.
+- The voice-slot rule comes from A20 (issue #98), a dep of this node; it is written out above as well, so the session
+  screen and the lesson runner keep one rule.
 - A learner offline mid-session counts the component's verdicts locally; the server's grades, which progress uses,
   lack those answers until the end's re-post.

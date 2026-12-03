@@ -191,5 +191,5 @@ The test fails on `main`: neither module exists.
   distractors never share the answer's text, but a homonymous gloss with different text (`hello / good day`) can
   still appear. The review export shows the glosses.
 - Word-bank tiles split on spaces keep punctuation on the last token (`si?`), as the fixed lessons' tiles do.
-- B23 (issue #98, planned in spec PR #100) also gives `ExercisePayload` a `wordAudio` of the same shape; whichever is
+- B23 (issue #98) also gives `ExercisePayload` a `wordAudio` of the same shape; whichever is
   built second keeps the one field.

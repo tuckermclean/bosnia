@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A05, A06, A18, A19 | none | M |
+| now | A03, A05, A06, A18, A19 | A22 | M |
 
 **Owns:** `app/__tests__/lesson-word-audio.test.tsx`
 **Resolves:** #98
