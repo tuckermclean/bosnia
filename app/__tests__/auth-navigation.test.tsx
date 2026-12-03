@@ -87,7 +87,7 @@ function routeMap() {
     '(tabs)/tutor': stub('Tutor tab stub'),
     '(tabs)/profile': stub('Profile stub'),
     'lesson/[id]': stub('Lesson stub'),
-    tutor: stub('Tutor stub'),
+    'tutor-call': stub('Tutor stub'),
   };
 }
 

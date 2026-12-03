@@ -88,6 +88,13 @@ nothing is known red.
   the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
   file names, synthesizes the placeholders on a keyed run and builds the URLs from `AUDIO_BASE_URL`; D09 has the
   compose stack serve the files at `/audio/` and documents the synthesis command.
+- A beginner who doesn't understand the voice tutor hears the same sentence again: the prompt forbids English
+  and its only fallback is to simplify and repeat; a reply's markdown and parenthetical repeats reach the
+  `bs-BA` voice; and the call has no hint or translation. V08 gives the prompt a Bosnian repair ladder, V09
+  cleans every reply before speech and the transcript, B20, V10 and A16 add on-screen English hints behind a
+  Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
+  the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
+  follow-up.
 - Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,

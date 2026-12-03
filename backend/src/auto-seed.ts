@@ -74,7 +74,7 @@ export async function maybeAutoSeed(db: Db, log: (msg: string) => void = console
     }
 
     const manifest = (await readJson<AudioManifest>(AUDIO_MANIFEST_PATH)) ?? {};
-    const result = await seedCourse(db, course, manifest);
+    const result = await seedCourse(db, course, manifest, { audioBaseUrl: process.env.AUDIO_BASE_URL });
 
     log(
       `[startup] local DB empty — auto-seeded course ${COURSE_ID} ` +

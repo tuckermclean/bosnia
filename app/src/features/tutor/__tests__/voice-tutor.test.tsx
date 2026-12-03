@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import TutorCallScreen from '../../../../app/tutor';
+import TutorCallScreen from '../../../../app/tutor-call';
 import { deriveLearnerLevel } from '../level';
 import { isVoiceTutorAvailable } from '../availability';
 import { useCourses } from '@/hooks/useCourses';

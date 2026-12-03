@@ -11,6 +11,9 @@
  * script or re-reading files from disk. This file is just the CLI entrypoint: read
  * JSON off disk, open a DB handle, call `seedCourse`, report, close.
  *
+ * Audio URLs: `AUDIO_BASE_URL` (env) is the address the synthesized files are
+ * served from; unset or empty, every exercise keeps a `PLACEHOLDER://` url.
+ *
  * Idempotent: every row is upserted by id, so reruns after content regeneration
  * (or partial-content dev iterations) are safe.
  *
@@ -93,6 +96,10 @@ export interface AudioManifestEntry {
 }
 export type AudioManifest = Record<string, AudioManifestEntry>;
 
+export interface SeedCourseOptions {
+  audioBaseUrl?: string;
+}
+
 export interface SeedCourseResult {
   unitCount: number;
   skillCount: number;
@@ -100,6 +107,13 @@ export interface SeedCourseResult {
   exerciseCount: number;
   audioHits: number;
   audioMisses: number;
+}
+
+function resolveAudioUrl(url: string, base: string | undefined): string {
+  if (url.startsWith("PLACEHOLDER://") || /^https?:\/\//i.test(url)) return url;
+  const name = url.split("/").filter(Boolean).pop() ?? url;
+  const root = (base ?? "").replace(/\/+$/, "");
+  return root ? `${root}/${name}` : `PLACEHOLDER://${name}`;
 }
 
 async function readJson<T>(filePath: string): Promise<T | undefined> {
@@ -122,6 +136,7 @@ export async function seedCourse(
   db: Db,
   course: RawCourse,
   manifest: AudioManifest = {},
+  options: SeedCourseOptions = {},
 ): Promise<SeedCourseResult> {
   await db
     .insert(courses)
@@ -203,7 +218,7 @@ export async function seedCourse(
           if (ex.audioHash) {
             const entry = manifest[ex.audioHash];
             if (entry) {
-              audioUrl = entry.url;
+              audioUrl = resolveAudioUrl(entry.url, options.audioBaseUrl);
               audioHits++;
             } else {
               audioMisses++;
@@ -271,7 +286,9 @@ async function main(): Promise<void> {
   const { db, initSchema, close } = createDbHandle();
   await initSchema();
 
-  const result = await seedCourse(db, course, manifest);
+  const result = await seedCourse(db, course, manifest, {
+    audioBaseUrl: process.env.AUDIO_BASE_URL,
+  });
 
   console.log(
     `[seed-course] Seeded course "${COURSE_ID}": ${result.unitCount} units, ${result.skillCount} skills, ` +
