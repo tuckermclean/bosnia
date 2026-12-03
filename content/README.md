@@ -30,7 +30,7 @@ npm run apply-review -w @bosanski/content -- <unitId>
 ```
 
 ## Environment
-`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` (pick one), `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`; optional `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), optional `CONTENT_DATA_ROOT` (override the `generated/`+`audio-out/` output root).
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` (pick one), `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`; optional `AZURE_TTS_VOICES` (comma-separated, default `bs-BA-VesnaNeural`; each text is recorded once per voice; it chooses the lesson audio's voices, not the tutor's, and falls back to `AZURE_TTS_VOICE` when unset), optional `CONTENT_DATA_ROOT` (override the `generated/`+`audio-out/` output root).
 
 The manifest (`audio-out/manifest.json`) records file names (`<hash>.mp3`), and a placeholder for a text never synthesized. A run with the Azure key synthesizes the placeholder entries and the entries whose file is missing; the `.mp3` files land in `audio-out/` and are not committed. The seed builds the audio URLs from `AUDIO_BASE_URL`.
 

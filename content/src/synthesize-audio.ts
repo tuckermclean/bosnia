@@ -3,7 +3,11 @@
  * every listen_choose/speak targetPhrase, via Azure Neural TTS.
  *
  * Content-hashed: hash = sha256(text + "|" + voice). Writes mp3s to
- * audio-out/<hash>.mp3 and a manifest.json of { [hash]: { url, text, voice } }.
+ * audio-out/<hash>.mp3 and a manifest.json of { [hash]: { url, text, voice } },
+ * one entry per text and per voice. The voices are read at run time from
+ * AZURE_TTS_VOICES (comma-separated), else AZURE_TTS_VOICE, else bs-BA-VesnaNeural;
+ * "audioHash" stamps the first voice's hash. A keyed run adopts a file already in
+ * audio-out/ for a pair with no entry or a placeholder entry, without a request.
  * The manifest records file names ("<hash>.mp3"), not URLs: the seed builds
  * the URLs from AUDIO_BASE_URL. A text never synthesized is recorded as
  * "PLACEHOLDER://<hash>.mp3". A keyed run synthesizes the placeholder entries
@@ -24,7 +28,15 @@ import { AudioManifestSchema, SkillSchema, type AudioManifest } from "./schema.j
 import { assembleCourse } from "./generate.js";
 import { AUDIO_DIR, AUDIO_MANIFEST_PATH, SKILLS_DIR } from "./paths.js";
 
-const DEFAULT_VOICE = process.env.AZURE_TTS_VOICE || "bs-BA-VesnaNeural";
+/** The lesson audio's voices, read at run time: AZURE_TTS_VOICES (comma-separated), else AZURE_TTS_VOICE, else Vesna. */
+function voicesFromEnv(): string[] {
+  const list = (process.env.AZURE_TTS_VOICES ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter((v) => v !== "");
+  if (list.length > 0) return [...new Set(list)];
+  return [process.env.AZURE_TTS_VOICE || "bs-BA-VesnaNeural"];
+}
 
 export function contentHash(text: string, voice: string): string {
   return createHash("sha256").update(`${text}|${voice}`).digest("hex");
@@ -52,6 +64,8 @@ export interface SynthEnv {
   azureKey?: string;
   azureRegion?: string;
   fetchImpl?: typeof fetch;
+  /** Overrides the voices read from AZURE_TTS_VOICES / AZURE_TTS_VOICE. */
+  voices?: string[];
 }
 
 async function synthOne(
@@ -102,6 +116,7 @@ export async function synthesizeAudio(envOverride?: SynthEnv): Promise<Synthesiz
     azureRegion: process.env.AZURE_SPEECH_REGION,
   };
   const dryRun = !(env.azureKey && env.azureRegion);
+  const voices = env.voices && env.voices.length > 0 ? env.voices : voicesFromEnv();
 
   await mkdir(AUDIO_DIR, { recursive: true });
   const manifest = await loadManifest();
@@ -128,18 +143,26 @@ export async function synthesizeAudio(envOverride?: SynthEnv): Promise<Synthesiz
     }
   };
 
+  // One manifest entry per text and voice; returns the first voice's hash.
   const ensure = async (text: string): Promise<string> => {
-    const hash = contentHash(text, DEFAULT_VOICE);
-    const existing = manifest[hash];
-    if (handled.has(hash) || (existing && (dryRun || (await fileExists(existing.url))))) {
-      cached += 1;
-      return hash;
+    for (const voice of voices) {
+      const hash = contentHash(text, voice);
+      const existing = manifest[hash];
+      if (handled.has(hash) || (existing && (dryRun || (await fileExists(existing.url))))) {
+        cached += 1;
+        continue;
+      }
+      handled.add(hash);
+      if (!dryRun && (!existing || existing.url.startsWith("PLACEHOLDER://")) && (await fileExists(`${hash}.mp3`))) {
+        manifest[hash] = { url: `${hash}.mp3`, text, voice };
+        cached += 1;
+        continue;
+      }
+      const { url } = await synthOne(hash, text, voice, env);
+      manifest[hash] = { url, text, voice };
+      synthesized += 1;
     }
-    handled.add(hash);
-    const { url } = await synthOne(hash, text, DEFAULT_VOICE, env);
-    manifest[hash] = { url, text, voice: DEFAULT_VOICE };
-    synthesized += 1;
-    return hash;
+    return contentHash(text, voices[0]!);
   };
 
   for (const file of files) {
