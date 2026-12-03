@@ -240,6 +240,12 @@ nodes:
     track: now
     owns: ["backend/test/seed-audio-voices.test.ts"]
     summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
+  - id: B25
+    name: cors-allowlist
+    deps: [B02, B10, B19, R02, D04, D07]
+    track: now
+    owns: ["backend/test/cors-allowlist.test.ts"]
+    summary: "The server process allows cross-origin requests only from the origins a CORS_ORIGINS env setting lists (unset: none in production, the Expo web dev server http://localhost:8081 on a local PGlite backend; an entry that is not an http(s) origin stops the boot), the compose stack sets it to https://<DOMAIN>, and the docs name it; buildApp without the option keeps any origin, as B10's pins test it."
   - id: A01
     name: app-package
     deps: []
