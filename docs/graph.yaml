@@ -364,7 +364,7 @@ nodes:
     name: voice-worker
     deps: [V01, V02, V03, V04, B04, B09]
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/agent.py"]
     summary: "The LiveKit Agents worker: Silero VAD prewarm, the STT and LLM provider seams, Azure bs-BA TTS, level and scenario from the room metadata, the tuned turn handling, and turn logging."
   - id: V06
