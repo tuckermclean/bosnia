@@ -91,6 +91,12 @@ nodes:
     status: imported
     owns: ["content/scripts/seed-a1.ts"]
     summary: "The one-off script that writes a hand-authored one-unit A1 course over the generated curriculum."
+  - id: C09
+    name: voice-list-synthesis
+    deps: [C06, B18, C01, R02, D07, D09]
+    track: now
+    owns: ["content/test/audio-voices.test.ts"]
+    summary: "The audio synthesis reads a voice list (AZURE_TTS_VOICES, default the one voice of AZURE_TTS_VOICE or bs-BA-VesnaNeural) and records every text once per voice in the manifest, adopting a <hash>.mp3 already in the audio folder without a request, so a keyed run with two voices writes both files per text and a rerun synthesizes nothing; audioHash stays the first voice's hash, and the docs name the setting."
   - id: B01
     name: backend-package
     deps: [R01]
@@ -222,6 +228,12 @@ nodes:
     track: now
     owns: ["backend/test/tutor-translate.test.ts"]
     summary: "POST /api/tutor/translate, signed in and limited per user with @fastify/rate-limit as B19 registers it, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503 when translating (the app still boots without it), a provider failure a 502, and the backend tests use a fake."
+  - id: B22
+    name: seed-audio-voices
+    deps: [B06, B18, B03]
+    track: now
+    owns: ["backend/test/seed-audio-voices.test.ts"]
+    summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
   - id: A01
     name: app-package
     deps: []
@@ -332,6 +344,12 @@ nodes:
     track: now
     owns: ["app/__tests__/tutor-translate.test.tsx"]
     summary: "Every tutor line in the call's transcript has a Translate control that asks POST /api/tutor/translate and shows the English under the line, each line translated at most once per call, and a quiet Couldn't translate on failure that never ends the call."
+  - id: A18
+    name: lesson-voice-setting
+    deps: [A03, A04, A05, A06, A07, B18]
+    track: now
+    owns: ["app/__tests__/lesson-voice.test.tsx"]
+    summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
   - id: V01
     name: voice-package
     deps: []
