@@ -240,6 +240,12 @@ nodes:
     track: now
     owns: ["backend/test/seed-audio-voices.test.ts"]
     summary: "The seed gives each exercise with reference audio an audio list, [{voice, url}], with one entry per voice the manifest holds for its text (its audioHash's voice first, each URL built by B18's rule), and keeps audioUrl as the first entry's URL, so existing clients keep working."
+  - id: B23
+    name: seed-word-audio
+    deps: [B06, B18, B03, B22]
+    track: now
+    owns: ["backend/test/seed-word-audio.test.ts"]
+    summary: "The seed gives each multiple-choice, word-bank and match-pairs exercise a wordAudio list, one {text, audio: [{voice, url}]} per Bosnian string of its payload whose exact text has a manifest entry (the prompt, the choices unless the direction is bs->en, a word bank's answer, each pair's bs), each voice's URL built by B18's rule and placeholders kept, so the app can play every recorded Bosnian word."
   - id: A01
     name: app-package
     deps: []
@@ -356,6 +362,18 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-voice.test.tsx"]
     summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
+  - id: A19
+    name: lesson-autoplay
+    deps: [A04, A05, A06, A07, A18]
+    track: now
+    owns: ["app/__tests__/lesson-autoplay.test.tsx"]
+    summary: "A Play audio automatically switch in Profile's Settings section (on by default, kept on the device through deviceSettings) has listen-and-choose and speak exercises play their phrase once when they open, in the chosen lesson voice, and listen-and-choose play it again after Check; with the switch off nothing plays by itself, and on web an autoplay the browser has not allowed, or refuses, leaves the play button working with no error logged."
+  - id: A20
+    name: lesson-word-audio
+    deps: [A03, A05, A06, A18, A19]
+    track: now
+    owns: ["app/__tests__/lesson-word-audio.test.tsx"]
+    summary: "Every Bosnian string of a multiple-choice, word-bank or match-pairs exercise with a playable wordAudio entry gets a speaker that plays it in the lesson voice without changing the answer (the prompt, the choices, each tile, each Bosnian card, and a word bank's answer after Check), a string without one gets none, and after Check the correct answer plays once when it has a recording, unless Play audio automatically is off."
   - id: V01
     name: voice-package
     deps: []
