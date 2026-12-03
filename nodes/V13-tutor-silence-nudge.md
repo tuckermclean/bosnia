@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V05, V08, V09, V02, V03, V01, D03, D07 | none | S |
+| now | V05, V08, V09, V10, V02, V03, V01, D03, D07 | none | S |
 
 **Owns:** `voice-agent/silence_nudge.py`
 **Resolves:** #89
@@ -111,7 +111,7 @@ Today `silence_nudge.py`, `TUTOR_SILENCE_SECONDS` and `VoiceAgentConfig.silence_
   nudge_instructions(seconds))` and catches and logs a `RuntimeError`.
 - `voice-agent/config.py` (V03): `VoiceAgentConfig.silence_seconds: float | None`, from
   `read_silence_seconds(TUTOR_SILENCE_SECONDS)`.
-- `voice-agent/agent.py` (V05, and V09's changes to it): `entrypoint` builds a `SilenceWatch` with
+- `voice-agent/agent.py` (V05, and V09's and V10's changes to it): `entrypoint` builds a `SilenceWatch` with
   `cfg.silence_seconds`, the running loop's `call_later` and `nudge_callback(session.generate_reply,
   cfg.silence_seconds)` as `on_silence`, and feeds it from `agent_state_changed` and `user_state_changed` (their
   `new_state`), and from the existing `conversation_item_added` handler (an assistant message's text to
@@ -140,8 +140,9 @@ Today `silence_nudge.py`, `TUTOR_SILENCE_SECONDS` and `VoiceAgentConfig.silence_
 - `agent.py` imports LiveKit, so the wiring has no test (V05). The issue's acceptance, "after the tutor's
   question and a silence, the tutor takes the next step of the ladder in Bosnian, once, without the learner
   speaking", is the owner's live call after merge (OD7), as is whether 8 seconds feels right for a beginner.
-- V09 is changing `agent.py` too (its `tts_node` and transcription output); this node builds on V09's version
-  and changes only the session's event handlers and the watch.
+- V09's and V10's changes to `agent.py` come first (V09's `tts_node` and transcription output, V10's hint
+  reading in `entrypoint` and hint publishing in the `conversation_item_added` handler); this node builds on
+  their version, adds the watch to `entrypoint` and to that handler, and leaves the hints as V10 has them.
 - The user state comes from Silero VAD (V05): background noise that VAD takes for speech restarts the pause, and
   a long noisy room may never nudge. Speech that STT turns into no text adds no learner turn, so a learner
   nudged once is not nudged again until they say something that is transcribed.
