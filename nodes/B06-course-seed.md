@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | B03, C02 | B10, B11, D03 | S |
+| done | B03, C02 | B10, B11, B18, D03 | S |
 
 **Owns:** `backend/scripts/seed-course.ts`, `backend/src/auto-seed.ts`, `backend/test/auto-seed.test.ts`
 
@@ -45,10 +45,10 @@ none: imported
 - **B06-AC-1** — `maybeAutoSeed` on an empty database seeds the committed course under `COURSE_ID`, returns counts of units, skills, lessons and exercises above zero, and logs it. *Verify:* `backend/test/auto-seed.test.ts` ("seeds the real generated course content into a fresh, empty DB").
 - **B06-AC-2** — `maybeAutoSeed` on a database that already has a course changes nothing and logs nothing. *Verify:* `backend/test/auto-seed.test.ts` ("no-ops when the DB already has course rows").
 - **B06-AC-3** — `seedCourse` returns counts of units, skills, lessons and exercises equal to `course.json`'s. *Verify:* `backend/test/integration.test.ts` (the `beforeAll` of "end-to-end: real seeded content through the API", which compares the counts with `course.json`).
-- **B06-AC-4** — Seeding again upserts every row by id, so a re-run after the content changes updates rows rather than failing. *Verify:* unpinned.
-- **B06-AC-5** — An exercise's `audioUrl` is the manifest entry's `url` for its `audioHash`, and each exercise takes its skill's `review_status`. *Verify:* unpinned.
-- **B06-AC-6** — The seed CLI exits 0 with a message when `course.json` is missing, and reads its files under `CONTENT_DIR` when set. *Verify:* unpinned.
-- **B06-AC-7** — `maybeAutoSeed` never throws: a missing `course.json` or an error is logged and returned as `seeded: false`. *Verify:* unpinned.
+- **B06-AC-4** — Seeding again upserts every row by id, so a re-run after the content changes updates rows rather than failing. *Verify:* `backend/test/seed-audio-url.test.ts` ("pin B06-AC-4: seeding twice upserts by id, updating rows with no error and no duplicates"), pinned by B18.
+- **B06-AC-5** — An exercise's `audioUrl` is the manifest entry's `url` for its `audioHash`, and each exercise takes its skill's `review_status`. *Verify:* the `audioUrl` part superseded by B18-AC-4, B18-AC-5; the `review_status` part `backend/test/seed-audio-url.test.ts` ("pin B06-AC-5: each exercise takes its skill's review_status"), pinned by B18.
+- **B06-AC-6** — The seed CLI exits 0 with a message when `course.json` is missing, and reads its files under `CONTENT_DIR` when set. *Verify:* `backend/test/seed-audio-url.test.ts` ("pin B06-AC-6: the seed CLI exits 0 with a message when course.json is missing", "pin B06-AC-6: the seed CLI reads generated/course.json under CONTENT_DIR"), pinned by B18.
+- **B06-AC-7** — `maybeAutoSeed` never throws: a missing `course.json` or an error is logged and returned as `seeded: false`. *Verify:* `backend/test/seed-audio-url.test.ts` ("pin B06-AC-7: maybeAutoSeed returns no-course-json and logs when course.json is missing", "pin B06-AC-7: maybeAutoSeed never throws: a malformed course.json gives reason error and a log"), pinned by B18.
 
 ## Risks
 

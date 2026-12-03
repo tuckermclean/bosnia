@@ -19,7 +19,7 @@ nodes:
     name: repo-docs
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["README.md", "FOLLOWUPS.md", ".env.example"]
     summary: "The repository README, the FOLLOWUPS.md backlog of deferred work and known limitations, and the root .env.example template of server-side settings."
   - id: R03
@@ -74,7 +74,7 @@ nodes:
     name: reference-audio
     deps: [C02, C04]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/synthesize-audio.ts", "content/test/synthesize-audio.test.ts"]
     summary: "The bs-BA reference-audio stage: content-hashed Azure TTS (placeholder URLs in a dry run), the manifest, and audioHash stamping."
   - id: C07
@@ -130,7 +130,7 @@ nodes:
     name: course-seed
     deps: [B03, C02]
     track: done
-    status: imported
+    status: pinned
     owns: ["backend/scripts/seed-course.ts", "backend/src/auto-seed.ts", "backend/test/auto-seed.test.ts"]
     summary: "seedCourse's idempotent upsert of the content's course.json and audio manifest, the seed CLI, and the local-dev auto-seed of an empty database."
   - id: B07
@@ -204,12 +204,30 @@ nodes:
     track: now
     owns: ["backend/test/streak-utc.test.ts"]
     summary: "The streak tests run on a fixed clock, so B07-AC-2's lesson-complete test passes at any hour, with cases across a UTC midnight and a case under a non-UTC time zone that pins streaks to UTC days; computeStreak's behaviour does not change."
+  - id: B18
+    name: audio-base-url
+    deps: [B06, C06, C01, B01, A05, A06]
+    track: now
+    owns: ["content/test/audio-file-names.test.ts", "backend/test/seed-audio-url.test.ts", "app/__tests__/reference-audio.test.tsx"]
+    summary: "The audio manifest records a synthesized text's file name (<hash>.mp3) instead of a URL, a run with the Azure key synthesizes a placeholder entry or an entry whose file is missing, and the seed builds each exercise's audioUrl from AUDIO_BASE_URL (https://.../<hash>.mp3), keeping a PLACEHOLDER:// URL when it is unset or the text was never synthesized; an app test pins that an https URL plays and a placeholder is skipped without an error (OD4)."
   - id: B19
     name: auth-rate-limit
     deps: [B02, B05, B10, B01, R01, R02, D04, D07]
     track: now
     owns: ["backend/test/auth-rate-limit.test.ts"]
     summary: "@fastify/rate-limit on POST /api/auth/register, /login and /refresh, keyed by client IP with X-Forwarded-For trusted only from the proxy's addresses, answering 429 with Retry-After; the limit, the window and the trusted proxies are env settings the server reads (10 per minute, private ranges by default) and the docs name, and no other route is limited."
+  - id: B20
+    name: tutor-session-hints
+    deps: [B04, B09]
+    track: now
+    owns: ["backend/test/tutor-hints.test.ts"]
+    summary: "POST /api/tutor/session accepts an optional boolean hints, the learner's English-hints setting, and puts it in the LiveKit room metadata next to the level and scenario for the voice agent; a request without it keeps today's metadata, and a non-boolean value is a 400."
+  - id: B21
+    name: tutor-translate
+    deps: [B02, B04, B09, B10, B20, R02]
+    track: now
+    owns: ["backend/test/tutor-translate.test.ts"]
+    summary: "POST /api/tutor/translate, signed in and limited per user with @fastify/rate-limit as B19 registers it, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503 when translating (the app still boots without it), a provider failure a 502, and the backend tests use a fake."
   - id: A01
     name: app-package
     deps: []
@@ -264,7 +282,7 @@ nodes:
     deps: [A02, A03, A04]
     track: done
     status: pinned
-    owns: ["app/src/features/tutor/", "app/app/tutor.tsx", "app/app/(tabs)/tutor.tsx"]
+    owns: ["app/src/features/tutor/", "app/app/(tabs)/tutor.tsx"]
     summary: "The Tutor tab and the full-screen call: the Expo Go availability gate, the learner's CEFR level, a lazily loaded LiveKit call with status, the tutor's transcript, mute, interrupt and end call."
   - id: A09
     name: sign-in-redirect
@@ -302,6 +320,24 @@ nodes:
     track: now
     owns: ["app/__tests__/tutor-session.test.tsx"]
     summary: "useTutorSession requests one tutor session per mount: a network reconnect or a window focus does not request a new room and token mid-call, a failure is not retried, and a new mount still gets a new session, with a keyless app test on react-query's online manager."
+  - id: A15
+    name: tutor-call-route
+    deps: [A01, A04, A08, A09, A13]
+    track: now
+    owns: ["app/app/tutor-call.tsx", "app/__tests__/tutor-route.test.tsx"]
+    summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
+  - id: A16
+    name: tutor-hints-ui
+    deps: [A03, A07, A08, A13, A15]
+    track: now
+    owns: ["app/__tests__/tutor-hints.test.tsx"]
+    summary: "An English hints setting on Profile, shown at A1 and A2 only (on by default at A1, off at A2, kept on the device; off from B1 up) that the tutor session request sends as hints, the tutor's on-screen English hints from the lk.tutor.hint data topic shown under the tutor line they belong to in both call components, and Tutor tab text that says hints appear on screen."
+  - id: A17
+    name: tutor-translate-ui
+    deps: [A03, A08, A16]
+    track: now
+    owns: ["app/__tests__/tutor-translate.test.tsx"]
+    summary: "Every tutor line in the call's transcript has a Translate control that asks POST /api/tutor/translate and shows the English under the line, each line translated at most once per call, and a quiet Couldn't translate on failure that never ends the call."
   - id: V01
     name: voice-package
     deps: []
@@ -351,6 +387,24 @@ nodes:
     status: imported
     owns: ["voice-agent/Dockerfile", "voice-agent/.dockerignore"]
     summary: "The self-contained python:3.11-slim worker image built from voice-agent/, run as a non-root user with python agent.py start, and its build-context ignore list."
+  - id: V08
+    name: tutor-repair-ladder
+    deps: [V02, V03]
+    track: now
+    owns: ["voice-agent/repair_check.py"]
+    summary: "The tutor prompt replaces simplify-and-repeat with a Bosnian-only repair ladder (model answer, simpler rephrasing, closed choice, sentence start) whose examples prompts.py exports as REPAIR_LADDER_EXAMPLES, forbids saying a sentence word for word more than once and the same text twice in a reply, and with hints on at A1 or A2 allows one marked [[en: ...]] on-screen hint; repair_check.py flags a reply that asks a question of the previous reply again without a new sentence, and a misplaced hint, in a scripted ne razumijem exchange against a model, keyless with a fake."
+  - id: V09
+    name: tutor-speech-cleaner
+    deps: [V02, V05]
+    track: now
+    owns: ["voice-agent/speech_text.py"]
+    summary: "A pure streaming cleaner (speech_text.py) strips markdown, list markers, a parenthesis whose text matches the end of the text before it, the brackets of any other parenthesis, marked [[en: ...]] hints (collected) and English sentences outside a hint from each reply, whatever the chunk boundaries, and agent.py runs every reply through it on the way to TTS and to the app's transcript while the chat history keeps the model's own text."
+  - id: V10
+    name: tutor-hint-channel
+    deps: [V05, V08, V09]
+    track: now
+    owns: ["voice-agent/session_options.py"]
+    summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and, when a tutor reply is added to the conversation (played, not a discarded preemptive one), publishes each of its hints as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the messages are a pure module with keyless tests."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]
@@ -403,3 +457,9 @@ nodes:
     track: now
     owns: ["backend/test/compose-basic-auth.test.ts"]
     summary: "With BASIC_AUTH=on the compose stack's Caddy asks for the basic credentials on every path but /health, except an /api/* request that carries a Bearer token and is not one of the token-issuing routes (register, login, refresh), so the app works after sign-in; compose refuses an empty DOMAIN; a backend test checks the Caddyfile's rule against the backend's routes, the Images job signs in through Caddy with basic auth on, and the README and env example describe the rule."
+  - id: D09
+    name: compose-audio
+    deps: [B18, D07, D08, D06, R02]
+    track: now
+    owns: ["backend/test/compose-audio.test.ts"]
+    summary: "The compose stack's Caddy serves the synthesized .mp3 files of content/audio-out/ at https://<DOMAIN>/audio/ with an audio content type, the backend's AUDIO_BASE_URL defaults to that address, and the README documents the Docker-only command that synthesizes the audio with the Azure key, rebuilds the backend and reseeds; a backend test checks the files and the Images job fetches a sample file through Caddy."

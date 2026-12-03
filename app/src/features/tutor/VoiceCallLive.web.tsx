@@ -32,7 +32,7 @@ export interface VoiceCallProps {
  * Web build of the call (Metro picks this file over `VoiceCallLive.tsx` on web):
  * the same UI on `@livekit/components-react`, with no native LiveKit or WebRTC
  * package and no `registerGlobals()`. Loaded via the same `React.lazy` import in
- * `app/tutor.tsx`.
+ * `app/tutor-call.tsx`.
  */
 export default function VoiceCallLive({ level, onEnd }: VoiceCallProps) {
   const sessionQuery = useTutorSession(level);

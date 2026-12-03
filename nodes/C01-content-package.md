@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | R01 | B13, C02, C03, D01 | S |
+| done | R01 | B13, B18, C02, C03, D01 | S |
 
 **Owns:** `content/README.md`, `content/package.json`, `content/tsconfig.json`, `content/vitest.config.ts`
 
@@ -43,7 +43,7 @@ none: imported
 - **C01-AC-2** — The package defines one script per pipeline stage (`blueprint`, `generate`, `validate`, `audio`, `export-review`, `apply-review`), each running its `src/` module with `tsx`. *Verify:* unpinned.
 - **C01-AC-3** — `npm run typecheck -w @bosanski/content` compiles `src/`, `test/` and `scripts/` under the root's strict options without emitting files. *Verify:* unpinned (CI's typecheck step, not a test).
 - **C01-AC-4** — The package's runtime dependencies are `@anthropic-ai/sdk`, `openai` and `zod`. *Verify:* unpinned.
-- **C01-AC-5** — `content/README.md` documents each stage command, the order for generating the full course, the environment variables the pipeline reads, and that generated content stays `unreviewed` until a native speaker signs off. *Verify:* unpinned.
+- **C01-AC-5** — `content/README.md` documents each stage command, the order for generating the full course, the environment variables the pipeline reads, and that generated content stays `unreviewed` until a native speaker signs off. *Verify:* `content/test/audio-file-names.test.ts` ("pin C01-AC-5: content/README.md documents the pipeline"), pinned by B18.
 
 ## Risks
 
