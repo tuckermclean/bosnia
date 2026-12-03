@@ -30,15 +30,21 @@ This node:
   `config.py` that `repair_check.py` uses as its default too, and names it wherever the old default was named;
 - adds a pure start-up check, `voice-agent/model_check.py`, that `agent.py` runs before `cli.run_app` for the
   subcommands that run the worker or a session (`start`, `dev`, `console` and `connect` in livekit-agents
-  1.6.4; not `download-files` or `--help`). It loads the configuration, so a missing key fails there, asks each
+  1.6.4; not `download-files` or `--help`), read from `sys.argv[1]` alone. It loads the configuration, so a missing key fails there, asks each
   selected provider once for the models the key may use, and exits non-zero with a message naming the setting
   when the key is rejected or a selected model is not listed (principle 7).
 
 The models checked are those of the selected providers: `GROQ_LLM_MODEL` when `LLM_PROVIDER=groq`,
 `GROQ_STT_MODEL` when `STT_PROVIDER=groq` (one Groq request covers both), and `OPENAI_LLM_MODEL` when
 `LLM_PROVIDER=openai`. Deepgram and Azure are not checked. When the model list cannot be fetched (a network
-error, a timeout, a 5xx), the worker logs a warning naming the provider and starts: a provider's outage at a
-pod's start must not turn into a crash loop.
+error, a timeout, a 429, a 5xx, or Cloudflare's 403), the worker logs a warning naming the provider and starts:
+a provider's outage at a pod's start must not turn into a crash loop.
+
+The request goes over `urllib` (standard library only) and sends `User-Agent: ljiljan-voice-agent`. Groq's API
+sits behind Cloudflare, which answers urllib's default `Python-urllib/3.x` agent with a 403 whose body is
+`error code: 1010`, whatever the key (issue #93, confirmed live). So only a 401, or a 403 whose body does not
+start with `error code:`, means the key is rejected; Cloudflare's 403 means the list is unavailable, so a valid
+key never stops the worker.
 
 Issue #77's markdown point (gpt-oss puts `**bold**` around words, which the voice can read out) is V09's: its
 cleaner strips markdown from every reply on the way to TTS and to the transcript, and its tests include a reply
@@ -64,8 +70,18 @@ ids or raises.
   - the fake raises `ModelListRejected`: a `ConfigError` naming `GROQ_API_KEY` whose message does not contain
     the key's value;
   - the fake raises `ModelListUnavailable`: no error, and a warning naming the provider.
-- **Subcommands.** `runs_worker(argv)` is true for `start`, `dev`, `console` and `connect`, and false for
-  `download-files`, `--help` and no subcommand.
+- **Fetch.** `fetch_model_ids(provider, api_key)` with `urllib.request.urlopen` patched (`unittest.mock.patch`)
+  by a fake that records the `Request` it gets and returns a response whose body is fixed JSON, or raises:
+  - for `groq` and `openai`, the request goes to the provider's `/models` URL with `Authorization: Bearer <key>`
+    and `User-Agent: ljiljan-voice-agent`, and the result is the `data[].id` of the body, in order;
+  - an `urllib.error.HTTPError` 401, and a 403 whose body is a JSON error, raise `ModelListRejected`;
+  - a 403 whose body is `error code: 1010`, a 429, a 500, a `urllib.error.URLError` and a `TimeoutError` raise
+    `ModelListUnavailable`;
+  - in every case above, neither the exception's message nor any log record (the root logger captured at
+    `DEBUG`) contains the key's value.
+- **Subcommands.** `runs_worker(argv)` reads only `argv[1]`, the subcommand: it is true for `start`, `dev`,
+  `console` and `connect`, and false for `download-files`, `--help`, no subcommand and
+  `["agent.py", "download-files", "start"]`.
 - **Start-up.** `run_startup_check(argv, list_models, err)`:
   - `["agent.py", "start"]` with every model listed returns 0;
   - with `GROQ_LLM_MODEL` not listed, returns 1 and writes a message naming it to `err`;
@@ -84,9 +100,14 @@ Today `model_check.py` does not exist and `load_config()` defaults to `llama-3.3
   - `ModelListRejected` and `ModelListUnavailable` (exceptions);
   - `check_models(cfg, list_models) -> list[str]`: the warnings, or `config.ConfigError` as above;
   - `fetch_model_ids(provider, api_key, timeout=10.0) -> list[str]`: `GET https://api.groq.com/openai/v1/models`
-    or `https://api.openai.com/v1/models` with `Authorization: Bearer <key>`, the `data[].id` of the answer; a
-    401 or 403 raises `ModelListRejected`, any other failure `ModelListUnavailable`; it never logs the key;
-  - `runs_worker(argv) -> bool`;
+    or `https://api.openai.com/v1/models` through `urllib.request.urlopen` (looked up at call time, so a test
+    can patch it) with `Authorization: Bearer <key>` and `User-Agent: ljiljan-voice-agent` on every request,
+    the `data[].id` of the answer. A 401, or a 403 whose body (its first 200 characters) does not start with
+    `error code:`, raises `ModelListRejected`; Cloudflare's 403 (`error code: …`), a 429, a 5xx, any other
+    HTTP error, a `URLError`, a timeout or a body that is not the expected JSON raises `ModelListUnavailable`,
+    which `check_models` turns into a warning and the worker starts. Neither its messages nor its logs contain
+    the key;
+  - `runs_worker(argv) -> bool`: reads only `argv[1]`, the subcommand;
   - `run_startup_check(argv, list_models, err=sys.stderr) -> int`: 0 when `argv` does not run the worker; else
     `load_config()` and `check_models`, warnings logged, 0; a `ConfigError` written to `err`, 1.
 - `voice-agent/agent.py` (V05): under `if __name__ == "__main__":`, `run_startup_check(sys.argv,
@@ -104,8 +125,9 @@ Today `model_check.py` does not exist and `load_config()` defaults to `llama-3.3
 - **V11-AC-1** — `load_config()` defaults `GROQ_LLM_MODEL` to `openai/gpt-oss-120b` (`config.DEFAULT_GROQ_LLM_MODEL`), still takes the env var when it is set, and `repair_check.py` defaults to the same constant. *Verify:* `(cd voice-agent && python3 -m unittest tests.test_model_check)` (the defaults cases).
 - **V11-AC-2** — No tracked file outside the spec files names `llama-3.3-70b-versatile`; the README, `requirements.txt`, `compose/.env.example`, `deploy/backend-secret.example.yaml` and `agent.py`'s docstring name `openai/gpt-oss-120b`, and the README describes the start-up check. *Verify:* `git grep -n 'llama-3.3-70b-versatile' -- ':!nodes/' ':!SPEC.md' ':!docs/'` prints nothing, and the reviewer reads the diffs of those files.
 - **V11-AC-3** — `check_models` raises a `ConfigError` naming the setting when a selected model is not listed or the provider rejects the key (without the key's value), warns when the list cannot be fetched, asks each selected provider once and checks no model of an unselected provider. *Verify:* `(cd voice-agent && python3 -m unittest tests.test_model_check)` (the check cases).
-- **V11-AC-4** — `run_startup_check` returns 1 with a message naming the setting for a worker subcommand when a key is missing (asking no provider), a key is rejected or a model is not listed, returns 0 when every model is listed, and does nothing for `download-files`, `--help` or no subcommand; `model_check` imports with no env var and no LiveKit package. *Verify:* `(cd voice-agent && python3 -m unittest tests.test_model_check)` (the subcommand, start-up and purity cases).
-- **V11-AC-5** — `agent.py` runs `run_startup_check(sys.argv, fetch_model_ids)` before `cli.run_app` and exits with its code when it is not 0, and `fetch_model_ids` asks the provider's `/models` with the key as a bearer token, maps 401 and 403 to `ModelListRejected` and every other failure to `ModelListUnavailable`, and never logs the key. *Verify:* the reviewer reads the diffs of `voice-agent/agent.py` and `voice-agent/model_check.py`, and CI's voice-agent job (`python -m py_compile *.py` and the tests).
+- **V11-AC-4** — `run_startup_check` returns 1 with a message naming the setting for a worker subcommand when a key is missing (asking no provider), a key is rejected or a model is not listed, returns 0 when every model is listed, and does nothing for `download-files`, `--help` or no subcommand, the subcommand being `argv[1]` alone; `model_check` imports with no env var and no LiveKit package. *Verify:* `(cd voice-agent && python3 -m unittest tests.test_model_check)` (the subcommand, start-up and purity cases).
+- **V11-AC-5** — `agent.py` runs `run_startup_check(sys.argv, fetch_model_ids)` before `cli.run_app` and exits with its code when it is not 0. *Verify:* the reviewer reads the diff of `voice-agent/agent.py`, and CI's voice-agent job (`python -m py_compile *.py` and the tests).
+- **V11-AC-6** — `fetch_model_ids` asks the provider's `/models` with the key as a bearer token and `User-Agent: ljiljan-voice-agent`, returns the `data[].id` of the answer, raises `ModelListRejected` for a 401 or a 403 whose body does not start with `error code:`, raises `ModelListUnavailable` for Cloudflare's 403 (`error code: 1010`), a 429, a 5xx, a `URLError` and a timeout, and puts the key in no exception message or log record. *Verify:* `(cd voice-agent && python3 -m unittest tests.test_model_check)` (the fetch cases).
 
 ## Risks
 
@@ -120,6 +142,5 @@ Today `model_check.py` does not exist and `load_config()` defaults to `llama-3.3
 - A worker started while the provider's model list is unreachable starts unchecked, with a warning.
 - A listed model can still refuse a request (rate limits, a model being retired); the check only proves the key
   may use it.
-- `fetch_model_ids` has no keyless test (it needs the network); its mapping of answers is the reviewer's to read.
 - Start-up now needs the full configuration and one request (at most 10 s) to the provider before the worker
   registers; `download-files`, which an image build may run, needs neither.

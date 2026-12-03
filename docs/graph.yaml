@@ -428,7 +428,7 @@ nodes:
     deps: [V01, V02, V03, V05, V08, V09, D03, D07]
     track: now
     owns: ["voice-agent/model_check.py"]
-    summary: "The voice agent's default GROQ_LLM_MODEL becomes openai/gpt-oss-120b (llama-3.3-70b-versatile is no longer served), every file that named the old default names the new one, and a worker started with start, dev, console or connect exits non-zero, naming the setting, before it registers when a key is missing or rejected or a selected model is not in its provider's model list, checked by a pure module (model_check.py) with keyless tests on a fake model list."
+    summary: "The voice agent's default GROQ_LLM_MODEL becomes openai/gpt-oss-120b (llama-3.3-70b-versatile is no longer served), every file that named the old default names the new one, and a worker started with start, dev, console or connect exits non-zero, naming the setting, before it registers when a key is missing or rejected or a selected model is not in its provider's model list, checked by a pure module (model_check.py) whose request sends a User-Agent and treats Cloudflare's 403 as unavailable (a warning, the worker starts), with keyless tests on a fake model list and a patched urlopen."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]
