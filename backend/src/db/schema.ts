@@ -28,6 +28,7 @@ export interface ExercisePayload {
   targetPhrase?: string;
   audio?: { voice: string; url: string }[];
   audioUrl?: string;
+  wordAudio?: { text: string; audio: { voice: string; url: string }[] }[];
   translationDirection?: "bs->en" | "en->bs";
 }
 
