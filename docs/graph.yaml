@@ -99,16 +99,16 @@ nodes:
     summary: "The audio synthesis reads a voice list (AZURE_TTS_VOICES, default the one voice of AZURE_TTS_VOICE or bs-BA-VesnaNeural) and records every text once per voice in the manifest, adopting a <hash>.mp3 already in the audio folder without a request, so a keyed run with two voices writes both files per text and a rerun synthesizes nothing; audioHash stays the first voice's hash, and the docs name the setting."
   - id: C11
     name: sentence-pool
-    deps: [C02, C05, C06, C07]
+    deps: [C02, C04, C05, C06, C07, C09]
     track: now
     owns: ["content/test/sentence-pool.test.ts"]
-    summary: "The course contract gains each skill's optional sentence pool ({bs, en, words}) and the course's optional Bosnian exercise instructions; the validator checks them, the synthesis records every sentence in every voice, and the review export and apply-review carry one row per sentence and per instruction with stable positional ids, while a course without them parses, validates and exports as before."
+    summary: "The course contract gains each skill's optional sentence pool ({bs, en, words}) and the course's optional Bosnian exercise instructions, kept in content/generated/instructions.json and copied into course.json by assembleCourse; the validator checks them, the synthesis records every sentence in every voice, and the review export and apply-review carry one row per sentence and per instruction with stable positional ids, while a course without them parses, validates and exports as before."
   - id: C12
     name: pool-generation
     deps: [C11, C01, C03, C04]
     track: now
     owns: ["content/src/generate-pool.ts", "content/test/generate-pool.test.ts"]
-    summary: "A generate-pool pipeline stage writes each skill's missing sentences (POOL_SENTENCES_PER_SKILL, default 24) from its vocab, grammar focus and earlier skills' vocab, with a self-review pass, and the course's instructions once; cached, resumable and append-only, it never changes an existing item, and course.json is reassembled; keyless tests on a scripted provider."
+    summary: "A generate-pool pipeline stage writes each skill's missing sentences (POOL_SENTENCES_PER_SKILL, default 24) from its vocab, grammar focus and earlier skills' vocab, with a self-review pass, and the course's instructions once; cached, resumable and append-only, it never changes an existing item, an append marks the skill unreviewed, and course.json is reassembled; keyless tests on a scripted provider."
   - id: B01
     name: backend-package
     deps: [R01]
@@ -257,31 +257,31 @@ nodes:
     deps: [B03, B06, B07, A03, A06]
     track: now
     owns: ["backend/test/answer-results.test.ts", "app/__tests__/lesson-answers.test.tsx"]
-    summary: "Every checked answer of a fixed lesson is recorded per exercise: the seed gives each exercise the pool ids of the vocab items it exercises, POST /api/progress/answer records {exerciseId, correct} with those ids in answer_results, and the lesson runner posts each answer as it is checked without waiting or showing a failure, so nothing changes for the learner."
+    summary: "Every answer of a fixed lesson is recorded per exercise: the seed gives each exercise the pool ids of the vocab items it exercises, POST /api/progress/answer records {exerciseId, correct} with those ids in answer_results (with an item_correct column for per-word results), and the lesson runner posts each answer when the exercise reports its result, without waiting or showing a failure, so nothing changes for the learner."
   - id: B27
     name: seed-pool
-    deps: [B03, B06, B18, C11]
+    deps: [B03, B06, B18, B22, C11]
     track: now
     owns: ["backend/test/seed-pool.test.ts"]
     summary: "The seed upserts a pool_items table from the course: each skill's words (<skillId>-vocab-<n>), sentences (<skillId>-sentence-<n>) and the course's instructions, each with its text, gloss, words, review status and an audio list of every voice's URL found by exact text (B18's URL rule), and leaves the fixed lessons' rows and counts as they are."
   - id: B28
     name: exercise-templates
-    deps: [B27, B01, R02]
+    deps: [B27, B01, B03, R02]
     track: now
     owns: ["backend/src/learning-settings.ts", "backend/src/services/exercise-templates.ts", "backend/test/exercise-templates.test.ts"]
-    summary: "Pure templates build each exercise kind of a session (word and sentence multiple choice, listen and choose, match pairs, word bank, speak) from pool items with a seeded PRNG, distractors from the same then neighbouring skills, today's payload shape with audio, audioUrl and wordAudio, and only pool strings in Bosnian; the learning settings (LESSON_MODE, session length, review share, new items, completion sessions) live in one module that reads env with defaults and refuses an invalid value naming it."
+    summary: "Pure templates build each exercise kind of a session (word and sentence multiple choice, listen and choose, match pairs, word bank, speak) from pool items with a seeded PRNG, distractors from the same then neighbouring skills, today's payload shape with audio, audioUrl and wordAudio, and only pool strings in Bosnian; the learning settings (LESSON_MODE, session length, review share, new items, completion sessions, memory scheme, Leitner intervals) live in one module that reads env with defaults and refuses an invalid value naming it."
   - id: B29
     name: learner-memory
-    deps: [B03, B01, B07, B26, B28, R02]
+    deps: [B03, B01, B07, B26, B28]
     track: now
     owns: ["backend/src/services/memory.ts", "backend/scripts/backfill-memory.ts", "backend/test/learner-memory.test.ts"]
-    summary: "Per learner and pool item, learner_items holds strength (Leitner box 1-5), last seen, next due and the last five results, updated from every recorded answer by a memory scheme behind one interface (MEMORY_SCHEME=leitner, LEITNER_INTERVALS_DAYS=0,1,3,7,16, one promotion per item per UTC day, a wrong answer back to box 1), with due and weak defined by the scheme, and a backfill script that rebuilds the rows from answer_results."
+    summary: "Per learner and pool item, learner_items holds strength (Leitner box 1-5), last seen, next due and the last five results, updated from every recorded answer (per item through item_correct) by a memory scheme behind one interface (MEMORY_SCHEME=leitner, LEITNER_INTERVALS_DAYS=0,1,3,7,16, one promotion per item per UTC day, a wrong answer back to box 1), with due and weak defined by the scheme, and a backfill script that rebuilds the rows from answer_results."
   - id: B30
     name: session-assembler
     deps: [B28, B29]
     track: now
     owns: ["backend/src/services/assembler.ts", "backend/test/assembler.test.ts"]
-    summary: "A pure assembler turns a skill's pool, the learner's memory, review candidates and the settings into a session plan from a seed: weak, due, then up to SESSION_NEW_ITEMS new items, a new word recognised before it is produced, sentences once their words are seen, the review share from the candidates, ordered by difficulty tier with no type twice in a row where another fits; the same inputs and seed give the same plan."
+    summary: "A pure assembler turns a skill's pool, the learner's memory, review candidates and the settings into a session plan from a seed: weak, due, then up to SESSION_NEW_ITEMS new words and unseen sentences, a new word recognised before it is produced, sentences once their words are seen, the review share from the candidates, ordered by difficulty tier with no type twice in a row where another fits; the same inputs and seed give the same plan."
   - id: B31
     name: session-api
     deps: [B03, B05, B07, B10, B26, B27, B29, B30]
@@ -293,14 +293,7 @@ nodes:
     deps: [B29, B30, B31]
     track: now
     owns: ["backend/test/review-mix.test.ts"]
-    summary: "A skill session takes SESSION_REVIEW_SHARE of its exercises from the due and weak items of the learner's completed skills (an unseen item of a completed skill counts as due), most overdue first, and POST /api/sessions {kind: practice} assembles a review-only session across completed skills with xp, hearts and streak but no crown or unlock, answered 409 when no skill is complete."
-  - id: B33
-    name: sessions-default
-    deps: [B01, B28, B31, R02, A22]
-    decisions: [OD10]
-    track: now
-    owns: ["backend/test/lesson-mode-default.test.ts"]
-    summary: "LESSON_MODE defaults to sessions, so the Learn tab opens assembled sessions and no longer the fixed lessons, which stay in the data and the server routes; LESSON_MODE=fixed restores them, and the docs say so."
+    summary: "A skill session takes SESSION_REVIEW_SHARE of its exercises from the due, unseen and weak items of the learner's completed skills (seen due ones most overdue first, then unseen ones in course order, then weak ones), and POST /api/sessions {kind: practice} assembles a review-only session across completed skills with xp, hearts and streak but no crown or unlock, answered 409 when no skill is complete."
   - id: A01
     name: app-package
     deps: []
@@ -419,10 +412,10 @@ nodes:
     summary: "A Lesson voice setting in a Settings section on Profile (Alternate, the default, Female voice, Male voice), kept on the device through one per-device settings helper and kept across a sign-out, picks each exercise's reference audio from the payload's audio list, alternating the voices in lesson order or keeping to one, and falls back to any playable voice."
   - id: A22
     name: session-runner
-    deps: [A03, A06, A07, B31]
+    deps: [A03, A04, A06, A07, A18, B31]
     track: now
     owns: ["app/app/session/", "app/src/features/session/", "app/__tests__/session-runner.test.tsx"]
-    summary: "With the lesson mode sessions, an unlocked skill on the Learn tab opens a new session; the session screen renders its exercises with the five lesson components, posts each raw answer (a new optional onAnswer) and counts the server's verdict, resumes a reloaded session at its first unanswered exercise, and completes it; in the fixed mode the skill opens its first lesson as today."
+    summary: "With the lesson mode sessions (kept in a zustand store that getCourses fills), an unlocked skill on the Learn tab opens a new session; the session screen renders its exercises with the five lesson components and each exercise's voice slot, posts each raw answer (a new optional onAnswer) and counts the server's verdict, resumes a reloaded session at its first unanswered exercise, and completes it; in the fixed mode the skill opens its first lesson as today, and Home adds no react-query hook."
   - id: A23
     name: practice-session
     deps: [A03, A07, A22, B32]

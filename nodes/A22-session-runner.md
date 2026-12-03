@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A06, A07, B31 | A23, B33 | M |
+| now | A03, A04, A06, A07, A18, B31 | A23 | M |
 
 **Owns:** `app/app/session/`, `app/src/features/session/`, `app/__tests__/session-runner.test.tsx`
 **Resolves:** #103
@@ -13,41 +13,78 @@ Stage 3 of SPEC.md's "Adaptive sessions". The server assembles, keeps and grades
 fixed lesson runner (A06), opened from a skill on the Learn tab (A07). This node runs sessions in the app, when the
 server's lesson mode says so:
 
-- **Opening a skill.** `GET /api/courses`'s `lessonMode` (B31) is read with the courses. With `sessions`, pressing an
-  unlocked skill posts `POST /api/sessions {skillId}` and opens the session screen on the new id; a failure shows
-  "Couldn't start a session." with the skill still pressable. With `fixed` (or no `lessonMode`), the skill opens its
-  first lesson, as today (A07-AC-6).
-- **The session screen**, the route `app/app/session/[id].tsx`, renders `app/src/features/session/`: it loads
-  `GET /api/sessions/:id` and shows the session's exercises in order with A06's components, hearts and progress
-  bar, as the lesson runner does, and the "unreviewed content" tag when the session's `reviewStatus` is `unreviewed`.
-  Each exercise is shown as the `Exercise` the components take (`id`, `type`, `payload`, `orderIndex` its index).
-- **Answers.** The five components gain an optional `onAnswer(answer)`, called once when the learner checks, with
-  B31's raw shape (`{choice}`, `{tiles}`, `{attempts}` or `{}` for speak, after the pronunciation result). Their
-  `onComplete({correct})` and its tests are unchanged. The session screen posts each answer to
-  `POST /api/sessions/:id/answers` and counts the server's `correct`, not the component's, for hearts and the
-  tally; when the post fails, it counts the component's own result and the run goes on.
+- **The lesson mode.** `getCourses` (`app/src/api/courses.ts`, A03) still returns `Course[]`, and records the
+  response's `lessonMode` in a zustand store, `app/src/state/lessonModeStore.ts` (A04's folder); a missing or unknown
+  value reads `fixed`.
+- **Opening a skill.** `handleSelectSkill` in `app/app/(tabs)/home.tsx` (A07) reads that store. With `sessions`,
+  pressing an unlocked skill calls `sessionsApi.create({skillId})` directly, not through `useMutation`, and on
+  success `router.push`es `/session/<id>`; a failure shows "Couldn't start a session." with the skill still
+  pressable. Skill presses are disabled while the post is pending. A skill press starts a session whatever the
+  learner's hearts, 0 included. With `fixed`, the skill opens its first lesson, as today (A07-AC-6). So Home adds no
+  react-query hook, and `app/__tests__/home.test.tsx`, which renders `HomeScreen` without a `QueryClientProvider`,
+  passes unchanged.
+- **The session screen**, the route `app/app/session/[id].tsx`, renders `app/src/features/session/`. It loads
+  `GET /api/sessions/:id`; a failure shows "Couldn't load this session." with a "Go back" button. A session with
+  `completedAt` shows "This session is finished." with a "Back to Home" button. Otherwise it shows the exercises in
+  order with A06's components through `ExerciseRenderer`, the hearts and the progress bar, as the lesson runner
+  does, and the "unreviewed content" tag when the session's `reviewStatus` is `unreviewed`. Each exercise is shown
+  as the `Exercise` the components take (`id`, `type`, `payload`, `orderIndex` its index). The renderer is keyed
+  `${sessionId}-${index}`, so each exercise remounts and A19's autoplay (issue #98) plays once per opening. The
+  screen passes each exercise's voice slot (A18's prop) by A20's rule: its position, counted from 0, among the
+  session's exercises that have `audio`, `audioUrl` or `wordAudio`. The ✕ button goes back, or replaces the route
+  with `/(tabs)/home` when there is no history. `app/app/_layout.tsx` is unchanged.
+- **Answers.** The five components gain an optional `onAnswer(answer)` with B31's raw shape. `MultipleChoice`,
+  `ListenChoose` and `WordBank` call it on Check (`{choice}`, `{choice}`, `{tiles}`). `MatchPairs`, which now records
+  its attempts in the order tried, calls it with `{attempts}` on Continue, before `onComplete`; `Speak` calls it with
+  `{}` on Continue, before `onComplete`. Their `onComplete({correct})` and its tests are unchanged. The session screen
+  posts each answer to `POST /api/sessions/:id/answers` with its index. On `onComplete`, it waits for that index's
+  post to settle: Continue shows busy, for at most 10 s. It counts the server's `correct` for the hearts and the
+  tally, or the component's own result when the post failed or timed out. The screen does not call B26's
+  `recordAnswer`.
+- **Hearts.** A session starts with the progress's hearts minus this session's recorded wrong answers. At 0 hearts
+  it shows "Out of hearts", and posts complete only if at least one exercise was answered.
 - **Resume.** A session whose `answers` are not empty opens at its first unanswered exercise, with the answered ones
-  counted; a session with every exercise answered goes straight to completion.
-- **The end.** At the last exercise or out of hearts, the screen posts `POST /api/sessions/:id/complete` once and shows
-  the pass or fail summary as the lesson runner does, with the new crown and an unlocked skill when the reply has
-  them; progress and courses are refetched (as A03-AC-9 does for a lesson).
-- `app/src/api/` and `app/src/hooks/` (A03) gain the four session calls and their types.
+  counted; a session with every exercise answered and no `completedAt` goes straight to completion.
+- **The end.** At the last exercise or out of hearts, the screen first re-posts, once each, the answers whose post
+  failed, then posts `POST /api/sessions/:id/complete` once, and shows the summary: "Session complete!" when
+  `passed`, "Not quite there" when not, "Out of hearts" at 0 hearts; "Crown level {n}" when the reply's
+  `crownLevel` is 1 or more; and "Unlocked: {titleEn}" for each unlocked skill. A failed complete shows "Couldn't
+  save your progress." with a "Try again" button that posts complete again. The summary's "Try Again" button (as
+  the lesson runner's) posts a new session of the same kind and skill and `router.replace`s to it; its "Back to
+  Home" button replaces the route with `/(tabs)/home`. Progress and courses are refetched (as A03-AC-9 does for a
+  lesson).
+- `app/src/api/sessions.ts`, exported as `sessionsApi` from `app/src/api/index.ts`, and `app/src/hooks/` (A03) gain
+  the four session calls (`create`, `get`, `answer`, `complete`) and their types; `app/src/types/api.ts` gains
+  `lessonMode` and the session types.
 
 ## Tests
 
-`app/__tests__/session-runner.test.tsx` (jest-expo, expo-router's `renderRouter`, the API mocked).
+`app/__tests__/session-runner.test.tsx` (jest-expo, expo-router's `renderRouter`, `@/api` mocked).
 
-- **Mode.** With `lessonMode` `sessions`, pressing an unlocked skill posts `POST /api/sessions` with its id and lands
-  on `/session/<id>`; with `fixed`, it lands on the first lesson's route, as today; a locked skill does nothing.
+- **Mode.** With `lessonMode` `sessions` in the courses reply, pressing an unlocked skill calls
+  `sessionsApi.create` with its id and lands on `/session/<id>`; with `fixed`, with none and with `adaptive`, it
+  lands on the first lesson's route, as today; a locked skill does nothing; a second press while the first post is
+  pending posts nothing; a skill pressed at 0 hearts starts a session.
 - **Start failure.** A rejected session post shows "Couldn't start a session." and stays on the Learn tab.
-- **Runs.** A two-exercise session renders the first exercise; answering posts its raw answer to the answers route;
-  the next exercise follows.
+- **Load.** A rejected `get` shows "Couldn't load this session." and "Go back"; a session with `completedAt` shows
+  "This session is finished." and "Back to Home".
+- **Runs.** A two-exercise session renders the first exercise; answering posts its raw answer with its index to the
+  answers route; the next exercise follows, remounted.
 - **The server's verdict counts.** A choice the component calls right but the server answers `correct: false` costs a
   heart and is counted wrong.
-- **A failed answer post** counts the component's own result and the run continues.
+- **A failed or slow post** counts the component's own result and the run continues, the slow one after 10 s; at the
+  end the failed answer is re-posted once before `complete`.
+- **Hearts.** A session with two recorded wrong answers starts with the progress's hearts minus two; reaching 0
+  shows "Out of hearts" and posts `complete`; a session opened at 0 hearts with no answer posts no `complete`.
 - **Resume.** A session with one of three answered opens at the second exercise.
-- **The end.** The last answer posts `complete` once and shows the summary; out of hearts does the same.
-- **onAnswer.** Each of the five components calls `onAnswer` once on Check with its raw shape, and a component
+- **The end.** The last answer posts `complete` once and shows "Session complete!" with "Crown level 1" and
+  "Unlocked: <titleEn>" from the reply; a failed session shows "Not quite there"; a failed `complete` shows
+  "Couldn't save your progress." and "Try again" posts it again; "Try Again" on the summary creates a new session of
+  the same skill and replaces the route.
+- **Slots.** In a session of three exercises where the second has no audio, the first and third get slots 0 and 1.
+- **Exit.** ✕ goes back, and with no history lands on `/(tabs)/home`.
+- **onAnswer.** `MultipleChoice`, `ListenChoose` and `WordBank` call `onAnswer` once on Check, `MatchPairs` with its
+  attempts in order and `Speak` with `{}` once on Continue before `onComplete`, each with its raw shape; a component
   without the prop behaves as before.
 
 The test fails on `main`: there is no session screen, and a skill always opens its lesson.
@@ -55,26 +92,28 @@ The test fails on `main`: there is no session screen, and a skill always opens i
 ## Changes
 
 - `app/app/session/[id].tsx`, `app/src/features/session/`: new.
-- `app/src/features/lesson/exercises/` (A06): the optional `onAnswer` in the five components and `ExerciseComponentProps`.
-- `app/src/features/home/` (A07): the skill press by lesson mode.
-- `app/src/api/`, `app/src/hooks/`, `app/src/types/api.ts` (A03): the session calls, `lessonMode` and the types.
-- `app/__tests__/session-runner.test.tsx`: new. The lesson runner, its route and the exercise component tests do
-  not change.
+- `app/src/features/lesson/exercises/` (A06): the optional `onAnswer` in the five components and
+  `ExerciseComponentProps`, and `MatchPairs`' list of attempts.
+- `app/app/(tabs)/home.tsx` (A07): the skill press by lesson mode, with `sessionsApi.create` called directly.
+- `app/src/state/lessonModeStore.ts` (A04): new, the lesson mode.
+- `app/src/api/`, `app/src/hooks/`, `app/src/types/api.ts` (A03): `sessionsApi`, the session hooks, `lessonMode`
+  recorded by `getCourses`, and the types.
+- `app/__tests__/session-runner.test.tsx`: new. The lesson runner, its route, `app/app/_layout.tsx`,
+  `app/__tests__/home.test.tsx` and the exercise component tests do not change.
 
 ## Gate
 
-- **A22-AC-1** — With `lessonMode` `sessions` an unlocked skill starts a session and opens its screen; with `fixed` or none it opens its first lesson; a failed start shows "Couldn't start a session.". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the mode and start failure cases).
-- **A22-AC-2** — The session screen runs the session's exercises with A06's components, posts each raw answer and counts the server's verdict, or the component's when the post fails. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the runs, verdict and failed post cases).
-- **A22-AC-3** — A reloaded session resumes at its first unanswered exercise. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the resume case).
-- **A22-AC-4** — The end of a session or running out of hearts posts `complete` once and shows the summary. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the end case).
-- **A22-AC-5** — The five components report the raw answer through an optional `onAnswer`, and their existing tests pass unchanged. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx src/features/lesson/exercises/__tests__/MultipleChoice.test.tsx src/features/lesson/exercises/__tests__/WordBank.test.tsx src/features/lesson/exercises/__tests__/MatchPairs.test.tsx src/features/lesson/exercises/__tests__/ListenChoose.test.tsx)`.
-- **A22-AC-6** — No test file lands under `app/app/`, and the four `CI` jobs and the app typecheck pass. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/routes-folder.test.ts)`; CI's evidence in the PR.
+- **A22-AC-1** — With `lessonMode` `sessions` an unlocked skill starts a session (at any hearts, one post at a time) and opens its screen; with `fixed`, none or an unknown value it opens its first lesson; a failed start shows "Couldn't start a session.". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the mode and start failure cases).
+- **A22-AC-2** — The session screen runs the session's exercises with A06's components, keyed per index and with A20's slots, posts each raw answer and counts the server's verdict, or the component's when the post fails or takes over 10 s, and shows its load and finished states. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the load, runs, verdict, failed or slow post, slots and exit cases).
+- **A22-AC-3** — A reopened session resumes at its first unanswered exercise, with hearts less its recorded wrong answers. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the resume and hearts cases).
+- **A22-AC-4** — The end of a session or running out of hearts re-posts failed answers once, posts `complete` once (not with no answer) and shows the summary texts above, with a retry for a failed save and a new session from "Try Again". *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx)` (the hearts and end cases).
+- **A22-AC-5** — The five components report the raw answer through an optional `onAnswer` at the moments above, and their existing tests pass unchanged. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/session-runner.test.tsx src/features/lesson/exercises/__tests__/MultipleChoice.test.tsx src/features/lesson/exercises/__tests__/WordBank.test.tsx src/features/lesson/exercises/__tests__/MatchPairs.test.tsx src/features/lesson/exercises/__tests__/ListenChoose.test.tsx)` (the onAnswer case).
+- **A22-AC-6** — Home adds no react-query hook: `app/__tests__/home.test.tsx` passes unchanged; no test file lands under `app/app/`; the four `CI` jobs and the app typecheck pass. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/home.test.tsx __tests__/routes-folder.test.ts)`; CI's evidence in the PR.
 
 ## Risks
 
-- Until B33, a learner sees sessions only on a server run with `LESSON_MODE=sessions`.
-- The lesson audio of issue #98 (A19, A20) and the voice setting (A18) read the payload and the exercise's slot; they
-  work in the session screen only if it passes the slot as the lesson runner does. Whichever of them and this node is
-  built second passes it.
+- Until the switch (OD10), a learner sees sessions only on a server run with `LESSON_MODE=sessions`.
+- A19 and A20 (issue #98, planned in spec PR #100) are not in the graph yet: A20 joins this node's deps once both are
+  in the graph, and until then the slot rule above is written out here.
 - A learner offline mid-session counts the component's verdicts locally; the server's grades, which progress uses,
-  lack those answers.
+  lack those answers until the end's re-post.

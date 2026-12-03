@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B03, B05, B07, B10, B26, B27, B29, B30 | A22, B32, B33 | L |
+| now | B03, B05, B07, B10, B26, B27, B29, B30 | A22, B32 | L |
 
 **Owns:** `backend/src/routes/sessions.ts`, `backend/test/sessions.test.ts`
 **Resolves:** #103
@@ -10,93 +10,128 @@
 ## Purpose
 
 Stage 3 of SPEC.md's "Adaptive sessions". The assembler (B30) makes a plan; the app needs it served, kept, graded
-and counted. A session lives on the server: it has an id and a stored plan, so a reload resumes the same session,
-answers are graded against the stored plan, and progress comes from those grades.
+and counted. A session lives on the server: it has an id and a stored plan, so a reopened session resumes, answers
+are graded against the stored plan, and progress comes from those grades.
 
-- **The table.** `learning_sessions` (Drizzle schema and DDL, B03): `id`, `user_id`, `skill_id` (null for B32's
-  practice), `kind` (`skill`), `seed`, `plan` (jsonb), `created_at`, `completed_at` (null until completed).
+- **The table.** `learning_sessions` (Drizzle schema and DDL, B03): `id` (text), `user_id`, `skill_id` (null for
+  B32's practice), `kind` (`skill` or `practice`), `seed` (`bigint`: mulberry32's seed is a 32-bit unsigned
+  integer), `plan` (jsonb), `result` (jsonb, null until completed), `created_at` and `completed_at` (null until
+  completed), with an index on `user_id`. A partial unique index on `answer_results (session_id, exercise_id)` where
+  `session_id` is not null (B26's table) keeps one result per exercise of a session.
+- **The session shape.** Create, read and the app share it: `{id, kind, skillId, reviewStatus, exercises, answers,
+  completedAt}`, where `exercises` are `{id: "<sessionId>:<index>", index, type, payload, itemIds}` and `answers` are
+  `[{index, correct}]` in index order. `reviewStatus` is the skill's. It never carries the seed or the exercises'
+  template kinds.
 - **`POST /api/sessions {skillId}`**, signed in: an unknown skill is 404, a locked one 403 (B07's
   `isSkillUnlocked`), a skill without pool items 409. Otherwise the server reads the skill's pool items, the
-  neighbours' and the instructions (B27), the learner's memory (B29), the settings (B28) and the time, draws a random
-  32-bit seed, assembles the plan (B30, no review candidates yet), stores the session and answers `201` with
-  `{session}`: `id`, `kind`, `skillId`, `reviewStatus` (the skill's), `exercises` (each `{id: "<sessionId>:<index>",
-  index, type, payload, itemIds}`) and `answers` (`[]`).
-- **`GET /api/sessions/:id`**: the learner's own session as stored, with `answers` (`[{index, correct}]`); another
-  learner's or an unknown id is 404.
-- **`POST /api/sessions/:id/answers {index, answer}`**: grades the raw answer against the stored exercise:
-  `multiple_choice` and `listen_choose` `{choice}`, right when it equals the payload's `answer`; `word_bank`
-  `{tiles}`, right when the tiles joined by spaces equal the `answer` (A06's `WordBank` rule); `match_pairs`
-  `{attempts: [{bs, en}]}` in the order tried, right when no attempt pairs two cards of different pairs, and each
-  word right when its first attempt was; `speak` `{}`, right when the learner's latest pronunciation attempt with
-  that exercise id (B08's table) scored 60 or more. The first answer of an index is recorded in `answer_results`
-  (B26: session id, exercise id, item ids, the raw answer, `correct`) and updates memory (B29, per word for match
-  pairs); the reply is `{correct, expected}` (`expected` the payload's answer, or the pairs). Another answer of the
-  same index records nothing and gets the first reply. An index out of range or an answer of the wrong shape is 400,
-  a completed session 409, someone else's 404.
-- **`POST /api/sessions/:id/complete`**: counts the recorded grades: `correct`, `wrong` (answered wrong) and `total`
-  (the plan's length). As `lesson-complete` does (B07): hearts regenerate, then lose one per wrong answer; xp gains
-  10 per correct one; the streak counts the day. The session is passed at 60 % of `total` or more. A skill is
-  complete when it has `completeSessions` passed sessions of the learner and every word of the skill has a correct
-  recorded result of the learner (a session's or a fixed lesson's). When a passed session completes a skill whose
-  crown is 0, the crown becomes 1 and the next skill unlocks (B07's bookkeeping, shared, not copied); a passed
-  session of a skill already crowned raises the crown by one, up to 5. The reply is `{stats, passed, skillComplete,
-  crownLevel, unlockedSkillIds}`; a second complete is 409.
+  neighbours' and the instructions (B27), the learner's memory (B29), the settings and one `now`, draws a random
+  32-bit unsigned seed, assembles the plan (B30, no review candidates yet), stores the session and answers `201`
+  with `{session}` (`answers` `[]`, `completedAt` null). Every press creates a new session; sessions never expire,
+  and an earlier one resumes only when it is reopened by its id.
+- **`GET /api/sessions/:id`**: `200` with `{session}`, the learner's own session as stored with its answers so far
+  and `completedAt`; another learner's or an unknown id is 404.
+- **`POST /api/sessions/:id/answers`**, body `{index, answer}`: `index` an integer ≥ 0, and `answer` one of
+  `{choice: string}`, `{tiles: string[]}` (at least one), `{attempts: {bs, en}[]}` (at least one) or `{}`, the one
+  its exercise's type takes. It grades the answer against the stored exercise:
+  - `multiple_choice` and `listen_choose`: right when `choice === answer`;
+  - `word_bank`: right when `tiles.join(' ').trim() === answer.trim()`: case, č/ć/š/ž/đ and punctuation all count,
+    as A06's `WordBank` does today;
+  - `match_pairs`: `attempts` in the order tried; right when no attempt pairs two cards of different pairs. Each
+    word is right when its first attempt is, a word's first attempt being the first attempt whose `bs` is that
+    word's; `item_correct` (B26) holds those results in `item_ids` order;
+  - `speak`: right when the learner's latest pronunciation attempt (B08's table) with that exercise id and the
+    exercise's `targetPhrase`, made before the post, scored 60 or more.
+
+  The first answer of an index is recorded in `answer_results` (B26: session id, exercise id, item ids,
+  `item_correct` for match pairs and null otherwise, the raw answer, `correct`) and updates memory (B29's
+  `recordMemory`), with one `now`, in one transaction; the reply is `200 {correct, expected}` (`expected` the
+  payload's answer, or the pairs). Another answer of the same index, including one that loses a race on the unique
+  index, records nothing and gets the first reply. An index out of range or an answer of the wrong shape is 400, a
+  completed session 409, someone else's 404.
+- **`POST /api/sessions/:id/complete`**: a session with no recorded answer is 409 "No answers yet". Otherwise, in one
+  transaction, `UPDATE learning_sessions SET completed_at = <now> WHERE id = $1 AND completed_at IS NULL RETURNING
+  id` claims the session, and the stats are applied: it counts the recorded grades, `correct`, `wrong` (answered
+  wrong) and `total` (the plan's length); as `lesson-complete` does (B07), hearts regenerate, then lose one per wrong
+  answer, xp gains 10 per correct one, and the streak counts the day. The session is passed at 60 % of `total` or
+  more. A skill is complete when it has `completeSessions` passed sessions of the learner and every word of the skill
+  has a correct recorded result of the learner (a session's or a fixed lesson's, reading `item_correct[i] ??
+  correct`). When a passed session completes a skill whose crown is 0, the crown becomes 1 and the next skill unlocks
+  (B07's bookkeeping, shared, not copied); a passed session of a skill already crowned raises the crown by one, up
+  to 5. The reply, `200 {stats, passed, correct, wrong, total, skillComplete, crownLevel, unlockedSkillIds}`, is
+  stored as the row's `result`. A second complete, or one that loses the claim, applies nothing and replays the
+  stored result with `200`.
 - **The lesson mode.** `GET /api/courses` (B07) answers `lessonMode` (`fixed` or `sessions`, B28's setting) next to
-  `courses`. `buildApp` (B10) reads the settings once, so an invalid one stops the boot with the variable named, and
-  registers the routes. The fixed lessons' routes and `lesson-complete` are unchanged.
+  `courses`. `BuildAppOptions` (B10) gains `learningSettings`, defaulting to `loadLearningSettings(process.env)`, read
+  once by `buildApp`, so an invalid one stops the boot with the variable named; `buildApp` registers the routes. The
+  fixed lessons' routes and `lesson-complete` are unchanged. The session routes work in either `LESSON_MODE`.
 
 ## Tests
 
-`backend/test/sessions.test.ts` (vitest, PGlite through `createTestDb()`, the app from the test helpers, an in-test
-course with pools seeded by B27's seed; the pronunciation fake for speak).
+`backend/test/sessions.test.ts` (vitest; PGlite through `createTestDb()` from `backend/src/db/client.ts`; `buildApp`
+with `fakeTranscriber` and `fakeMinter` from `backend/test/helpers.ts`; an in-test course with pools seeded by B27's
+seed; the clock through `vi.useFakeTimers({toFake: ["Date"]})` and `vi.setSystemTime`, as
+`backend/test/progress.test.ts` does).
 
-- **Create.** A new learner's session of the first skill is 201 with an id, `kind` `skill`, the plan's exercises with
-  ids `<id>:<index>` and today's payload fields, and `answers` `[]`; a locked skill is 403, an unknown one 404, a skill
+- **Create.** A new learner's session of the first skill is 201 with an id, `kind` `skill`, `completedAt` null,
+  `answers` `[]`, and exercises with ids `<id>:<index>` and today's payload fields; its exercises equal
+  `assembleSession` re-run on the same inputs with the row's stored seed and the same fixed time; the reply has no
+  seed and no template kinds; two presses give two sessions; a locked skill is 403, an unknown one 404, a skill
   without pool items 409; without a token 401.
-- **Same session.** `GET` gives the stored plan unchanged, twice, and after answers lists them; another learner gets 404.
+- **Same session.** `GET` gives the stored plan unchanged, twice, and after answers lists them with `completedAt`;
+  another learner gets 404.
 - **Grading.** One exercise of each type is answered right and wrong with the raw shapes above and gets the right
-  verdicts and `expected`; a match pairs with one wrong attempt is wrong and updates its four words each with its
-  own result; a speak exercise is right after a pronunciation attempt scored 60 on its id and wrong without one.
-- **Once per index.** A second answer to an index gets the first reply and adds no row; an out-of-range index and a
-  wrong shape are 400.
-- **Recorded.** Each first answer stores an `answer_results` row with the session id and the raw answer, and memory
-  rows change (B29).
+  verdicts and `expected`; a word bank with the right words in other case or without the final punctuation is
+  wrong; a match pairs with one wrong attempt is wrong and records `item_correct` with that word's first attempt
+  false and the others true, and its four words' memory each with its own result; a speak exercise is right after a
+  pronunciation attempt scored 60 on its id, wrong without one and wrong when the only attempt was made after the
+  post.
+- **Once per index.** A second answer to an index gets the first reply and adds no row; two answers to one index
+  sent at once store one row and both get its reply; an out-of-range index, a negative one, `{tiles: []}` and a
+  `choice` for a word bank are 400.
+- **Recorded.** Each first answer stores an `answer_results` row with the session id, the raw answer and the
+  exercise id `<id>:<index>`, and memory rows change (B29).
 - **Complete.** Eight right and four wrong of twelve: xp +80, hearts −4 after regeneration, the streak counted,
-  `passed` true; a second complete is 409; answering after it is 409.
+  `passed` true, `correct` 8, `wrong` 4, `total` 12; a second complete replays the same reply with 200 and changes
+  no stat; two completes sent at once apply the stats once; answering after it is 409; a complete with no answer is
+  409 "No answers yet".
 - **Skill completion.** With `SKILL_COMPLETE_SESSIONS=2`: one passed session leaves the crown at 0; a second passed
-  one, with every word answered right once, sets crown 1 and unlocks the next skill; a third raises the crown to 2;
-  a second passed session with a word never right does not crown; a failed session never does.
-- **Lesson mode.** `GET /api/courses` answers `lessonMode` `fixed` with `LESSON_MODE=fixed` and `sessions` with
-  `LESSON_MODE=sessions` (the default is B28's, not asserted here); `buildApp` with `SESSION_LENGTH=0` throws naming it.
+  one, with every word answered right once (one of them only in a match pairs' `item_correct`), sets crown 1 and
+  unlocks the next skill; a third raises the crown to 2; a second passed session with a word never right does not
+  crown; a failed session never does.
+- **Lesson mode.** `GET /api/courses` answers `lessonMode` `fixed` and `sessions` with `learningSettings` of each
+  mode, and the session routes answer in both (the default is B28's, not asserted here); `buildApp` with
+  `SESSION_LENGTH=0` in `process.env` and no `learningSettings` throws naming it.
 
 The test fails on `main`: the routes and the table do not exist.
 
 ## Changes
 
 - `backend/src/routes/sessions.ts`: new, the four routes and the grading.
-- `backend/src/db/schema.ts`, `backend/src/db/ddl.ts` (B03): the table.
+- `backend/src/db/schema.ts`, `backend/src/db/ddl.ts` (B03): the table, its index, and the partial unique index on
+  `answer_results`.
 - `backend/src/routes/progress.ts` (B07): the crown and unlock bookkeeping moved into a shared function that
   `lesson-complete` and session complete both call; `lesson-complete`'s behaviour is unchanged.
 - `backend/src/routes/courses.ts` (B07): `lessonMode`.
-- `backend/src/app.ts` (B10): the settings read and the routes registered.
+- `backend/src/app.ts` (B10): `learningSettings` in `BuildAppOptions`, read once, and the routes registered.
 - `backend/test/sessions.test.ts`: new. `backend/test/progress.test.ts`, `backend/test/integration.test.ts` and the
   other frozen tests do not change.
 
 ## Gate
 
-- **B31-AC-1** — `POST /api/sessions` stores and returns a session of the plan B30 assembles for an unlocked skill, with exercise ids `<id>:<index>`, and answers 401, 403, 404 and 409 as above. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the create case).
-- **B31-AC-2** — `GET /api/sessions/:id` returns the stored plan unchanged with the answers so far, and 404 to anyone else. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the same session case).
-- **B31-AC-3** — Answers are graded on the server from the stored plan for every type (speak by the learner's pronunciation attempt on the exercise id at 60 or more, match pairs per word), recorded once per index with the raw answer, and update memory. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the grading, once per index and recorded cases).
-- **B31-AC-4** — Completing applies xp, hearts and streak from the server's grades, once. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the complete case).
-- **B31-AC-5** — A skill is crowned and the next unlocked after `SKILL_COMPLETE_SESSIONS` passed sessions with every word answered right once, and each later passed session raises the crown up to 5. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the skill completion case).
-- **B31-AC-6** — `GET /api/courses` answers `lessonMode`, and an invalid learning setting stops `buildApp` naming it. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the lesson mode case).
+- **B31-AC-1** — `POST /api/sessions` stores and returns a new session of the plan B30 assembles for an unlocked skill (re-running B30 with the stored seed and time gives its exercises), with exercise ids `<id>:<index>` and no seed or template kinds, and answers 401, 403, 404 and 409 as above. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the create case).
+- **B31-AC-2** — `GET /api/sessions/:id` returns 200 with the stored plan unchanged, the answers so far and `completedAt`, and 404 to anyone else. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the same session case).
+- **B31-AC-3** — Answers are graded on the server from the stored plan for every type by the rules above (speak by the learner's latest pronunciation attempt on the exercise id before the post at 60 or more, match pairs per word into `item_correct`), recorded once per index even under concurrent posts with the raw answer, and update memory. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the grading, once per index and recorded cases).
+- **B31-AC-4** — Completing applies xp, hearts and streak from the server's grades once, replies with `correct`, `wrong` and `total`, replays the stored result with 200 on a second complete, and is 409 with no answer. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the complete case).
+- **B31-AC-5** — A skill is crowned and the next unlocked after `SKILL_COMPLETE_SESSIONS` passed sessions with every word answered right once (`item_correct[i] ?? correct`), and each later passed session raises the crown up to 5. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the skill completion case).
+- **B31-AC-6** — `GET /api/courses` answers `lessonMode`, the session routes work in either mode, and an invalid learning setting stops `buildApp` naming it. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/sessions.test.ts` (the lesson mode case).
 - **B31-AC-7** — `backend/test/progress.test.ts`, `backend/test/integration.test.ts`, `backend/test/streak-utc.test.ts` and `backend/test/answer-results.test.ts` pass unchanged; the four `CI` jobs pass. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/progress.test.ts test/integration.test.ts test/streak-utc.test.ts test/answer-results.test.ts`; CI's evidence in the PR.
 
 ## Risks
 
 - The answer is in the payload, so the app shows feedback at once; grading on the server guards progress and memory
   against a wrong tally, not against a learner reading the payload.
-- An abandoned session is never completed: its answers count for memory, not for xp, hearts or the streak.
+- An abandoned session is never completed: its answers count for memory, not for xp, hearts or the streak. Sessions
+  are never deleted; the table grows by one row per press.
 - A speak exercise whose pronunciation upload failed is graded wrong.
 - This node is large; its routes share one test file and could be split into create and read, answers, and complete
   if the build needs it.

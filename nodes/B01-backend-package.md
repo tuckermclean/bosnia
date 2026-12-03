@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | R01 | B02, B11, B12, B13, B14, B18, B19, B28, B29, B33, D01, D05, R04 | S |
+| done | R01 | B02, B11, B12, B13, B14, B18, B19, B28, B29, D01, D05, R04 | S |
 
 **Owns:** `backend/package.json`, `backend/tsconfig.json`, `backend/vitest.config.ts`, `backend/README.md`
 
