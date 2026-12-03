@@ -99,17 +99,23 @@ production path.
   ```
   AZURE_SPEECH_KEY="$(sed -n 's/^AZURE_SPEECH_KEY=//p' compose/.env)" \
   AZURE_SPEECH_REGION="$(sed -n 's/^AZURE_SPEECH_REGION=//p' compose/.env)" \
+  AZURE_TTS_VOICES="$(sed -n 's/^AZURE_TTS_VOICES=//p' compose/.env)" \
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e AZURE_SPEECH_KEY -e AZURE_SPEECH_REGION \
+    -e AZURE_SPEECH_KEY -e AZURE_SPEECH_REGION -e AZURE_TTS_VOICES \
     -v "$PWD":/work -w /work node:22 \
     sh -c 'npm ci && npm run audio -w @bosanski/content'
   ```
   It writes `<hash>.mp3` files to `content/audio-out/`, which Caddy serves at
   `https://<domain>/audio/` at once, and updates
   `content/audio-out/manifest.json` (it may also rewrite files in
-  `content/generated/`). The command uses the default voice
-  (`bs-BA-VesnaNeural`); adding `-e AZURE_TTS_VOICE=…` changes the voice and so
-  every hash (a new file for every text). Then, in `compose/`,
+  `content/generated/`). `AZURE_TTS_VOICES` in `compose/.env`
+  (comma-separated, e.g. `bs-BA-VesnaNeural,bs-BA-GoranNeural`) chooses the
+  voices of the lesson audio; a run with two voices records both for every
+  text, and files already in `content/audio-out/` are adopted without a
+  request. When the line is absent the value is empty and counts as unset: the
+  command then uses `bs-BA-VesnaNeural`. A voice is part of every hash, so a new
+  voice means a new file for every text. It chooses the lesson audio's voices
+  only; the tutor keeps `AZURE_TTS_VOICE`. Then, in `compose/`,
   `docker compose up -d --build backend` (the backend image holds the
   manifest), and the reseed command above, which upserts each exercise's
   `audioUrl` (built from `AUDIO_BASE_URL`, `https://<domain>/audio` unless
