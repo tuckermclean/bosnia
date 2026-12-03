@@ -42,6 +42,7 @@ describe("pin B03-AC-5: skills and exercises default to review_status unreviewed
 
     const [skill] = await db.select().from(skills).where(eq(skills.id, "b22-pin-s1"));
     const [exercise] = await db.select().from(exercises).where(eq(exercises.id, "b22-pin-e1"));
+    if (!skill || !exercise) throw new Error("pin B03-AC-5: rows not found");
     expect(skill.reviewStatus).toBe("unreviewed");
     expect(exercise.reviewStatus).toBe("unreviewed");
   });
@@ -116,6 +117,8 @@ describe("B22 seed audio lists", () => {
       { hv: mEntry("hv.mp3", "Dobar dan", VESNA), hg: mEntry("hg.mp3", "Dobar dan", GORAN) },
       B22_BASE,
     );
+    if (!payloads[0]) throw new Error("missing payload");
+    if (!payloads[0]?.audio?.[0]) throw new Error("missing audio entry");
     expect(payloads[0].audio).toEqual([
       { voice: VESNA, url: `${B22_BASE}/hv.mp3` },
       { voice: GORAN, url: `${B22_BASE}/hg.mp3` },
@@ -130,6 +133,7 @@ describe("B22 seed audio lists", () => {
       { hv: mEntry("hv.mp3", "Dobar dan", VESNA), hg: mEntry("hg.mp3", "Dobar dan", GORAN) },
       B22_BASE,
     );
+    if (!payloads[0]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([
       { voice: GORAN, url: `${B22_BASE}/hg.mp3` },
       { voice: VESNA, url: `${B22_BASE}/hv.mp3` },
@@ -149,6 +153,7 @@ describe("B22 seed audio lists", () => {
       },
       B22_BASE,
     );
+    if (!payloads[0]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([
       { voice: GORAN, url: `${B22_BASE}/hg.mp3` },
       { voice: ALMA, url: `${B22_BASE}/ha.mp3` },
@@ -159,6 +164,7 @@ describe("B22 seed audio lists", () => {
 
   it("B22-AC-2 one voice: a text with one entry gets a one-item list and the audioUrl B18 gives it", async () => {
     const { payloads } = await b22Seed(["hv"], { hv: mEntry("audio-out/hv.mp3", "Dobar dan", VESNA) }, B22_BASE);
+    if (!payloads[0]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([{ voice: VESNA, url: `${B22_BASE}/hv.mp3` }]);
     expect(payloads[0].audioUrl).toBe(`${B22_BASE}/hv.mp3`);
   });
@@ -169,6 +175,7 @@ describe("B22 seed audio lists", () => {
       { hv: mEntry("hv.mp3", "Dobar dan", VESNA), hg: mEntry("PLACEHOLDER://hg.mp3", "Dobar dan", GORAN) },
       B22_BASE,
     );
+    if (!payloads[0]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([
       { voice: VESNA, url: `${B22_BASE}/hv.mp3` },
       { voice: GORAN, url: "PLACEHOLDER://hg.mp3" },
@@ -182,13 +189,16 @@ describe("B22 seed audio lists", () => {
       hg: mEntry("PLACEHOLDER://hg.mp3", "Dobar dan", GORAN),
     };
     const { payloads } = await b22Seed(["hv"], manifest);
+    if (!payloads[0]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([
       { voice: VESNA, url: "PLACEHOLDER://hv.mp3" },
       { voice: GORAN, url: "PLACEHOLDER://hg.mp3" },
     ]);
     expect(payloads[0].audioUrl).toBe("PLACEHOLDER://hv.mp3");
 
+    await handle?.close();
     const second = await b22Seed(["hg"], { ...manifest, hg: mEntry("hg.mp3", "Dobar dan", GORAN) });
+    if (!second.payloads[0]) throw new Error("missing payload");
     expect(second.payloads[0].audio).toEqual([
       { voice: GORAN, url: "PLACEHOLDER://hg.mp3" },
       { voice: VESNA, url: "PLACEHOLDER://hv.mp3" },
@@ -205,6 +215,7 @@ describe("B22 seed audio lists", () => {
       },
       B22_BASE,
     );
+    if (!payloads[0] || !payloads[1] || !payloads[2] || !payloads[3]) throw new Error("missing payload");
     expect(payloads[0].audio).toHaveLength(2);
     expect(payloads[1].audio).toBeUndefined();
     expect(payloads[1].audioUrl).toBeUndefined();
@@ -231,6 +242,7 @@ describe("B22 seed audio lists", () => {
       },
       B22_BASE,
     );
+    if (!payloads[0] || !payloads[1] || !payloads[2]) throw new Error("missing payload");
     expect(payloads[0].audio).toEqual([
       { voice: VESNA, url: `${B22_BASE}/hv1.mp3` },
       { voice: GORAN, url: `${B22_BASE}/hg1.mp3` },
