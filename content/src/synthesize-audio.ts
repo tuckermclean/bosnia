@@ -10,8 +10,10 @@
  * audio-out/ for a pair with no entry or a placeholder entry, without a request.
  * The manifest records file names ("<hash>.mp3"), not URLs: the seed builds
  * the URLs from AUDIO_BASE_URL. A text never synthesized is recorded as
- * "PLACEHOLDER://<hash>.mp3". A keyed run synthesizes the placeholder entries
- * and the entries whose file is missing from audio-out/ (an older
+ * "PLACEHOLDER://<hash>.mp3". A keyed run adopts, without a request, a pair with
+ * no entry or a placeholder entry whose file is already in audio-out/, and
+ * synthesizes the other placeholder entries and the entries whose file is
+ * missing from audio-out/ (an older
  * "audio-out/<file>" url counts as the file name); other texts are cached, so
  * reruns are cheap. Also stamps the resolved hash back onto
  * the vocab item / exercise ("audioHash") in the source-of-truth skill files,
