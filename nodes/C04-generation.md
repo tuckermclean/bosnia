@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | C02, C03 | C06, C07 | M |
+| done | C02, C03 | C06, C07, C12 | M |
 
 **Owns:** `content/src/blueprint.ts`, `content/src/generate-skill.ts`, `content/src/generate.ts`, `content/test/generate-skill.test.ts`
 

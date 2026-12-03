@@ -103,6 +103,10 @@ nothing is known red.
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
   female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
+- A replay of a skill is identical: each of the 29 skills has one fixed lesson of six exercises, which use only
+  some of its 10 to 12 words, and nothing records which words a learner knows, so earlier words never come back.
+  "Adaptive sessions" below plans a reviewed pool per skill and sessions assembled on the server with review of
+  older words (issue #103, OD10): B26, C11, C12, B27 to B33, A22 and A23.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
@@ -136,6 +140,107 @@ adoption is over: its six areas (`repo-root`, `content-pipeline`, `backend`, `ap
 were mapped, foundations first, into the imported nodes R01–R03, C01–C08, B01–B11, A01–A08, V01–V07 and
 D01–D04, which own every tracked file outside the out-of-scope paths and the spec files. New work enters as a
 forge issue that triage turns into a planned node.
+
+## Adaptive sessions
+A skill is a pool of material that goes through the review pipeline, and every session, the first one included, is
+assembled on the server from it: the same words in a different order, through different exercises, with review of
+older words. No LLM call runs while a learner practises. The fixed lessons keep working until the switch (B33,
+OD10). This section is the design; the node specs hold the criteria.
+
+**1. The pool.** Per skill, in the course contract (C11):
+- *Words:* the skill's `vocab` (bs, en, audio) as today; pool id `<skillId>-vocab-<n>`, the id the review export
+  already gives it.
+- *Sentences:* an optional `sentences` list of `{bs, en, words}`, where `words` lists the vocab texts (of this skill
+  or an earlier one) the sentence uses; pool id `<skillId>-sentence-<n>`. The target is 24 per skill
+  (`POOL_SENTENCES_PER_SKILL`), about two per word, so each word reaches a learner in more than one sentence.
+- *Instructions:* an optional course-level `instructions` record, one `{bs, en}` per exercise kind (about eight,
+  e.g. "Prevedi", "Sastavi rečenicu"); pool id `instruction-<key>`. Without it a prompt is the English instruction.
+
+Pool ids are positions, and the lists are append-only: a correction changes an item in place and generation only
+appends, so learner memory and audio stay attached to an item. Word exercises (multiple choice both ways, match
+pairs, listen and choose, speak) and sentence exercises (word bank, translation multiple choice, listen and
+choose, speak) are templates over pool items (B28), with distractors from the same skill, then its neighbours in
+course order, so no Bosnian string outside the pool reaches a learner and nothing per exercise needs review.
+`npm run generate-pool` (C12), a stage after `generate`, writes each skill's missing sentences from its vocab,
+grammar focus and earlier skills' vocab, with a self-review pass, cached and resumable like C04, and the
+instructions once. The validator checks each sentence (its words are vocab of its skill or an earlier one, no duplicate, the
+diacritic rules);
+`export-review` adds a row per sentence and per instruction under those ids and `apply-review` applies them, the
+sign-off per unit as today. *Trade-off:* about 700 sentences to review on top of 342 words; a smaller pool
+repeats sooner. A skill without sentences gets word exercises only.
+
+**2. Learner memory (B29).** A `learner_items` row per learner and pool item: strength (Leitner box 1 to 5), last
+seen, next due and the last five results. Every recorded answer updates the rows of the items it exercises: a
+correct answer moves the item up one box, at most once per UTC day; a wrong one puts it back in box 1; next due
+is last seen plus the box's interval (0, 1, 3, 7, 16 days). An item is due when next due has passed (an unseen
+item of a completed skill counts as due) and weak when it is in box 1 or 2 or has two misses among its last five.
+The scheme is one interface chosen by `MEMORY_SCHEME` (`leitner`), so FSRS can replace it. *Trade-off:* Leitner
+schedules coarsely but is discrete, testable and has no ease factor to tune, unlike SM-2. Answers are recorded per
+exercise from stage 1 (B26, `answer_results`): a fixed lesson posts each one as it is checked (graded by the client,
+OD8); a session's are graded on the server.
+
+**3. The session assembler (B30, B31).** A pure function of the pool, the learner's memory, review candidates,
+the settings and a stored seed:
+- A session has `SESSION_LENGTH` (12) exercises: `round(12 × SESSION_REVIEW_SHARE)` (0.25: three) from review
+  candidates when there are any (B32), the rest from the current skill.
+- Current skill: weak items, then due ones, then up to `SESSION_NEW_ITEMS` (4) new words in pool order, then the
+  rest by oldest last seen. A new word gets a recognition and a later production exercise; a seen item one
+  exercise, recognition in box 1 or 2, production from box 3. A sentence is eligible once each of its words is seen.
+- Tiers: 1 word recognition (multiple choice bs→en, listen and choose); 2 match pairs and word production (multiple
+  choice en→bs, speak); 3 sentence recognition (listen and choose, multiple choice bs→en); 4 sentence production
+  (word bank, speak). The plan is sorted by tier, ties by the seed; where two adjacent exercises share a type, the
+  nearest later exercise of another type moves up, never ahead of its item's recognition.
+- On the server: `POST /api/sessions` stores `{id, user, skill, kind, seed, plan}` and returns the plan; `GET
+  /api/sessions/:id` returns the same plan and the answers so far, so a reload resumes; `POST
+  /api/sessions/:id/answers` grades the raw answer against the stored plan once (a speak exercise by the learner's
+  pronunciation attempt for it, at 60 or more); `POST /api/sessions/:id/complete` applies the results. Tests pin a
+  plan from a fixture pool and a seed.
+- An exercise keeps today's shape (`prompt`, `promptEn`, `answer`, `choices`, `pairs`, `targetPhrase`, `audio`,
+  `audioUrl`, and `wordAudio` as issue #98 adds it), so A06's five components, A18's voice choice and issue #98's
+  lesson audio render it unchanged. The components gain an optional `onAnswer` that reports the raw answer.
+
+**4. Progress (B31).** A skill is complete after `SKILL_COMPLETE_SESSIONS` (2) passed sessions of it (60 % or more
+correct) once every word of the skill has been answered correctly at least once; that crowns it and unlocks the
+next skill, and each later passed session raises the crown by one, up to 5, as a passed lesson does today. Xp (10
+per correct answer), hearts (one per wrong answer) and the streak are applied at completion, as lesson-complete
+does. The home path reads unlocked and crown as today. Existing learners keep their `user_skill_progress` rows (a
+crowned skill counts as complete), their recorded answers are replayed into memory (`backfill-memory`, B29), and
+the items of their completed skills, unseen, count as due, so review starts on them.
+
+**5. Practice (B32, A23).** In scope, last: a review-only session across completed skills (due and weak items,
+else the oldest seen), with xp, hearts and streak but no crown or unlock, from a Practice button on the Learn tab.
+
+**6. Audio.** The synthesis records every sentence in every voice of C09's list (C11); the seed gives each pool item
+the audio list of its exact text (B27, B22's URL rule), and the templates put it on the exercise, including
+`wordAudio`. So word audio keys on pool items; issue #98's per-string lookup (B23) keeps serving the fixed lessons.
+
+**7. What changes and what breaks.** Nothing breaks before the switch, and no node changes a frozen test line:
+- the course schema (C02) and the seed (B06) only gain fields, a table and the fixed exercises' item ids; the seed's
+  counts, the lesson routes and lesson-complete (B07), OD8 for fixed lessons and B10's end-to-end test stay;
+- A06's components gain `onAnswer`; their `onComplete({correct})` and its tests are unchanged; the lesson runner posts
+  each answer (B26);
+- A07-AC-6 (an unlocked skill opens its first lesson) holds while `LESSON_MODE` is `fixed`; B33 makes `sessions` the
+  default and supersedes it with A22's criterion;
+- issue #98's B23, A19 and A20 and issue #101's C10, in flight, keep their criteria and work in sessions.
+
+Retiring means the app stops opening fixed lessons. They stay in the course data and the server routes for older
+clients; removing them (C02's required `lessons`, B06's lesson rows, B07's routes, and the frozen tests that read
+them in `content/test/validate.test.ts`, `backend/test/progress.test.ts`, `backend/test/integration.test.ts` and
+`backend/test/auto-seed.test.ts`) is a later issue that needs the owner's approval of those test lines.
+
+**8. Settings.** One module, `backend/src/learning-settings.ts` (B28), reads them from the environment with these
+defaults, documented in `.env.example`: `LESSON_MODE` (`fixed`; `sessions` from B33), `SESSION_LENGTH` (12),
+`SESSION_REVIEW_SHARE` (0.25), `SESSION_NEW_ITEMS` (4), `SKILL_COMPLETE_SESSIONS` (2), `MEMORY_SCHEME` (`leitner`) and
+`LEITNER_INTERVALS_DAYS` (`0,1,3,7,16`). An invalid value stops the boot and names the variable. `GET /api/courses`
+tells the app the lesson mode. The pipeline's `POOL_SENTENCES_PER_SKILL` (24) is the content package's own.
+
+**Stages.** Each ships on its own:
+1. B26: per-exercise results; nothing changes for the learner.
+2. C11, C12, B27, B28: the pool, its generation, review and seed, and the exercise templates.
+3. B29, B30, B31, A22: learner memory (moved here from stage 4, since "new and weak first" needs it), the assembler
+   and sessions of the current skill, behind `LESSON_MODE=sessions`, next to the fixed lessons.
+4. B32: review of earlier skills mixed into each session, and practice sessions on the server.
+5. A23, B33: the Practice button, then the switch to sessions by default.
 
 ## Node spec template
 A node spec `nodes/<ID>-<name>.md` has the title `# <ID> — <name>`, the headings Purpose, Tests, Changes,
@@ -187,6 +292,13 @@ Each has a default that holds until the owner decides otherwise.
   Node 20 and Python 3.13; the root `package.json` allows `node >=20`. *Default:* CI's versions are
   authoritative; a local run on other versions is advisory, and a difference between them is recorded in the
   node's CI evidence. *Reason:* CI is where the gate is judged.
+
+- **OD10. Adaptive sessions.** Issue #103 retires the fixed lessons for sessions assembled from a reviewed pool.
+  *Default:* the design in "Adaptive sessions" above; `LESSON_MODE` stays `fixed` until B33, which is built once
+  the owner has generated, committed and synthesized a sentence pool for every skill and settled this decision.
+  Pool items are served with their skill's review status and the "unreviewed content" tag, as lessons are today.
+  *Reason:* the owner decided on pools, on-the-fly sessions, about 10 to 12 exercises and a quarter review (issue
+  #103); the switch waits for content only the owner can produce.
 
 ## Conventions
 - Branches `node/<ID>-<name>` for a node and `spec/<topic>` for a spec change.

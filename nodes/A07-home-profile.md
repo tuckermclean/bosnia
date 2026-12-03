@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03, A04, A06 | A10, A16, A18 | S |
+| done | A02, A03, A04, A06 | A10, A16, A18, A22, A23 | S |
 
 **Owns:** `app/src/features/home/`, `app/app/(tabs)/home.tsx`, `app/app/(tabs)/profile.tsx`
 

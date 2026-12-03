@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03, A05 | A07, A18, B18 | M |
+| done | A02, A03, A05 | A07, A18, A22, B18, B26 | M |
 
 **Owns:** `app/src/features/lesson/`, `app/app/lesson/`
 
