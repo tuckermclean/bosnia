@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | C06, C09, C01 | none | S |
+| now | C06, C09, B18, C01 | none | S |
 
 **Owns:** `content/test/exercise-string-audio.test.ts`
 **Resolves:** #101
@@ -79,9 +79,15 @@ The test fails on `main`: the run records only the vocab items and target phrase
   speak target phrase, and the Bosnian strings of the multiple-choice, word-bank and match-pairs exercises, by exact
   text, once per voice.
 - `content/test/exercise-string-audio.test.ts`: new, the cases above.
-- `content/src/schema.ts`, `content/test/synthesize-audio.test.ts`, B18's `content/test/audio-file-names.test.ts`,
-  C09's `content/test/audio-voices.test.ts`, `backend/`, `app/`, `voice-agent/` and the out-of-scope folders do not
-  change.
+- `content/test/audio-file-names.test.ts` (B18): its skill has a `multiple_choice` exercise (`b18-u1-s1-l1-e4`,
+  prompt `Kako se kaže hello?`, choices `zdravo` and `hvala`), whose prompt is now recorded and whose two choices,
+  already vocab items, now count as cached. Exactly these lines change: both `texts` lists (about lines 92 and
+  179) gain `"Kako se kaže hello?"`; the `3` of `requests` and `synthesized` at lines 285–286 and of `synthesized`
+  at line 325 becomes `4`; the `cached` of `0` at line 256 becomes `2`, and of `3` at line 287 becomes `5`. These
+  are frozen lines (B18's and C06's pins): the node's PR needs the owner's `Frozen lines approved at <head>`, and no
+  other line of the file changes.
+- `content/src/schema.ts`, `content/test/synthesize-audio.test.ts`, C09's `content/test/audio-voices.test.ts`,
+  `backend/`, `app/`, `voice-agent/` and the out-of-scope folders do not change.
 
 ## Gate
 
@@ -92,7 +98,7 @@ The test fails on `main`: the run records only the vocab items and target phrase
 - **C10-AC-5** — A second keyed run sends no request and counts every text and voice as cached. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the rerun case).
 - **C10-AC-6** — A run without the key and region sends no request and records a `PLACEHOLDER://<hash>.mp3` entry in each voice for each of these strings. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/exercise-string-audio.test.ts` (the dry run case).
 - **C10-AC-7** — `content/README.md`'s `npm run audio` row and the header comment of `content/src/synthesize-audio.ts` list the texts the run records, as the code does. *Verify:* the reviewer reads the two against `content/src/synthesize-audio.ts`.
-- **C10-AC-8** — C06's `content/test/synthesize-audio.test.ts`, B18's `content/test/audio-file-names.test.ts` and C09's `content/test/audio-voices.test.ts` pass unchanged; `content/src/schema.ts`, `backend/`, `app/`, `voice-agent/` and the out-of-scope folders are unchanged; the four `CI` jobs and the content typecheck pass. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/synthesize-audio.test.ts test/audio-file-names.test.ts test/audio-voices.test.ts`; the reviewer diffs those paths with `main`; CI's evidence in the PR.
+- **C10-AC-8** — C06's `content/test/synthesize-audio.test.ts` and C09's `content/test/audio-voices.test.ts` pass unchanged, and B18's `content/test/audio-file-names.test.ts` passes with only the lines named in Changes changed, under the owner's `Frozen lines approved at <head>` in the PR; `content/src/schema.ts`, `backend/`, `app/`, `voice-agent/` and the out-of-scope folders are unchanged; the four `CI` jobs and the content typecheck pass. *Verify:* `npm run test -w @bosanski/content -- --maxWorkers=2 test/synthesize-audio.test.ts test/audio-file-names.test.ts test/audio-voices.test.ts`; the reviewer diffs those paths with `main` (for `audio-file-names.test.ts`, only the lines of Changes, and the approval is in the PR); CI's evidence in the PR.
 
 ## Risks
 
