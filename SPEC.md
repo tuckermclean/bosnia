@@ -106,8 +106,8 @@ nothing is known red.
 - A replay of a skill is identical: each of the 29 skills has one fixed lesson of six exercises, which use only
   some of its 10 to 12 words, and nothing records which words a learner knows, so earlier words never come back.
   "Adaptive sessions" below plans a reviewed pool per skill and sessions assembled on the server with review of
-  older words (issue #103, OD10): B26, C11, C12, B27 to B32, A22 and A23; the switch to sessions by default waits
-  for OD10.
+  older words (issue #103, OD10, settled): B26, C11, C12, B27 to B32, A22 and A23; the switch to sessions by
+  default waits for every skill's sentence pool.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
@@ -146,7 +146,8 @@ forge issue that triage turns into a planned node.
 A skill is a pool of material that goes through the review pipeline, and every session, the first one included, is
 assembled on the server from it: the same words in a different order, through different exercises, with review of
 older words. No LLM call runs while a learner practises. The fixed lessons keep working until the switch (OD10),
-which a later spec PR plans once OD10 is settled. This section is the design; the node specs hold the criteria.
+which a later spec PR plans once every skill has a sentence pool. This section is the design; the node specs hold
+the criteria.
 
 **1. The pool.** Per skill, in the course contract (C11):
 - *Words:* the skill's `vocab` (bs, en, audio) as today; pool id `<skillId>-vocab-<n>`, the id the review export
@@ -254,8 +255,8 @@ tells the app the lesson mode. The pipeline's `POOL_SENTENCES_PER_SKILL` (24) is
 3. B29, B30, B31, A22: learner memory (moved here from stage 4, since "new and weak first" needs it), the assembler
    and sessions of the current skill, behind `LESSON_MODE=sessions`, next to the fixed lessons.
 4. B32: review of earlier skills mixed into each session, and practice sessions on the server.
-5. A23: the Practice button; then the switch to sessions by default, a node that a later spec PR adds once OD10
-   is settled.
+5. A23: the Practice button; then the switch to sessions by default, a node that a later spec PR adds once every
+   skill has a sentence pool (OD10).
 
 ## Node spec template
 A node spec `nodes/<ID>-<name>.md` has the title `# <ID> — <name>`, the headings Purpose, Tests, Changes,
@@ -309,10 +310,17 @@ Each has a default that holds until the owner decides otherwise.
   node's CI evidence. *Reason:* CI is where the gate is judged.
 
 - **OD10. Adaptive sessions.** Issue #103 retires the fixed lessons for sessions assembled from a reviewed pool.
-  *Default:* the design in "Adaptive sessions" above; `LESSON_MODE` stays `fixed` until the sessions-default node,
-  which a later spec PR adds once the owner has generated, committed and synthesized a sentence pool for every
-  skill and settled this decision.
-  Pool items are served with their skill's review status and the "unreviewed content" tag, as lessons are today.
+  *Settled by the owner (PR #110):* the design in "Adaptive sessions" above, with these choices:
+  1. Unreviewed pool items are served, with their skill's review status and the "unreviewed content" tag, as
+     lessons are today.
+  2. A skill is complete after 2 passed sessions, once every word of it has been answered correctly at least once.
+  3. The pool target is 24 sentences per skill.
+  4. Practice is in scope, as the last stage.
+  5. After the switch, the fixed lessons stay in the course data and the server routes; removing them is a later
+     issue.
+
+  `LESSON_MODE` stays `fixed` until the sessions-default node, which a later spec PR adds once the owner has
+  generated, committed and synthesized a sentence pool for every skill.
   *Reason:* the owner decided on pools, on-the-fly sessions, about 10 to 12 exercises and a quarter review (issue
   #103); the switch waits for content only the owner can produce.
 
