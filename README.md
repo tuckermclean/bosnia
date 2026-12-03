@@ -128,8 +128,11 @@ production path.
   `Content-Type: audio/mpeg` (add `-k` for `localhost`, and `-u user:pass` when
   basic auth is on). Only `.mp3` paths are served; anything else under
   `/audio/` answers 404.
-- **Known limits.** Registration is open and register, login and refresh have no
-  rate limit (OD3), so with basic auth off on a public address anyone can
+- **Known limits.** Register, login and refresh each allow 10 requests per
+  minute per client address, counted in the backend's memory (set
+  `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS` and `TRUSTED_PROXIES`
+  in `compose/.env`; the default `TRUSTED_PROXIES` covers Caddy). Registration
+  is still open, so with basic auth off on a public address anyone can
   register: use basic auth there; the ports Docker or Podman publishes are not
   closed by the host firewall's INPUT rules, so a firewall does not make the
   stack private; reference audio is a

@@ -128,6 +128,15 @@ The Deployment has liveness + readiness probes on `GET /health` (always
 returns `{"ok": true}` once Fastify is listening — see `backend/src/app.ts`)
 and modest resource requests/limits you should tune for your workload.
 
+The backend limits register, login and refresh per client address and route.
+Three settings, set in the backend's Secret or `env`: `AUTH_RATE_LIMIT_MAX`
+(default 10), `AUTH_RATE_LIMIT_WINDOW_SECONDS` (default 60) and
+`TRUSTED_PROXIES` (default `uniquelocal`, `none` for no proxy). The count is
+kept in each pod's memory, so the Deployment's two replicas allow up to twice
+`AUTH_RATE_LIMIT_MAX` per window. If your ingress controller reaches the pods
+from outside the private ranges, set `TRUSTED_PROXIES` to its addresses, or
+every learner shares one counter.
+
 ### 3c. Seed the curriculum
 
 The backend image bakes in `content/generated/` (the CEFR curriculum JSON)
