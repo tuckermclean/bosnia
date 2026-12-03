@@ -210,6 +210,18 @@ nodes:
     track: now
     owns: ["content/test/audio-file-names.test.ts", "backend/test/seed-audio-url.test.ts", "app/__tests__/reference-audio.test.tsx"]
     summary: "The audio manifest records a synthesized text's file name (<hash>.mp3) instead of a URL, a run with the Azure key synthesizes a placeholder entry or an entry whose file is missing, and the seed builds each exercise's audioUrl from AUDIO_BASE_URL (https://.../<hash>.mp3), keeping a PLACEHOLDER:// URL when it is unset or the text was never synthesized; an app test pins that an https URL plays and a placeholder is skipped without an error (OD4)."
+  - id: B20
+    name: tutor-session-hints
+    deps: [B04, B09]
+    track: now
+    owns: ["backend/test/tutor-hints.test.ts"]
+    summary: "POST /api/tutor/session accepts an optional boolean hints, the learner's English-hints setting, and puts it in the LiveKit room metadata next to the level and scenario for the voice agent; a request without it keeps today's metadata, and a non-boolean value is a 400."
+  - id: B21
+    name: tutor-translate
+    deps: [B02, B04, B09, B10, B20, R02]
+    track: now
+    owns: ["backend/test/tutor-translate.test.ts"]
+    summary: "POST /api/tutor/translate, signed in and limited per user with @fastify/rate-limit as B19 registers it, answers {translation}, the English of a tutor line, from a Groq chat model (GROQ_TRANSLATE_MODEL, default openai/gpt-oss-120b) behind an injectable translator; a missing Groq key is a 503 when translating (the app still boots without it), a provider failure a 502, and the backend tests use a fake."
   - id: A01
     name: app-package
     deps: []
@@ -308,6 +320,18 @@ nodes:
     track: now
     owns: ["app/app/tutor-call.tsx", "app/__tests__/tutor-route.test.tsx"]
     summary: "The full-screen voice call moves from app/app/tutor.tsx to its own route, tutor-call, so Start conversation on the Tutor tab opens the call instead of resolving to the tab it shares /tutor with, with keyless app tests that no two route files share a URL and that the button reaches the call screen."
+  - id: A16
+    name: tutor-hints-ui
+    deps: [A03, A07, A08, A13, A15]
+    track: now
+    owns: ["app/__tests__/tutor-hints.test.tsx"]
+    summary: "An English hints setting on Profile, shown at A1 and A2 only (on by default at A1, off at A2, kept on the device; off from B1 up) that the tutor session request sends as hints, the tutor's on-screen English hints from the lk.tutor.hint data topic shown under the tutor line they belong to in both call components, and Tutor tab text that says hints appear on screen."
+  - id: A17
+    name: tutor-translate-ui
+    deps: [A03, A08, A16]
+    track: now
+    owns: ["app/__tests__/tutor-translate.test.tsx"]
+    summary: "Every tutor line in the call's transcript has a Translate control that asks POST /api/tutor/translate and shows the English under the line, each line translated at most once per call, and a quiet Couldn't translate on failure that never ends the call."
   - id: V01
     name: voice-package
     deps: []
@@ -357,6 +381,24 @@ nodes:
     status: imported
     owns: ["voice-agent/Dockerfile", "voice-agent/.dockerignore"]
     summary: "The self-contained python:3.11-slim worker image built from voice-agent/, run as a non-root user with python agent.py start, and its build-context ignore list."
+  - id: V08
+    name: tutor-repair-ladder
+    deps: [V02, V03]
+    track: now
+    owns: ["voice-agent/repair_check.py"]
+    summary: "The tutor prompt replaces simplify-and-repeat with a Bosnian-only repair ladder (model answer, simpler rephrasing, closed choice, sentence start) whose examples prompts.py exports as REPAIR_LADDER_EXAMPLES, forbids saying a sentence word for word more than once and the same text twice in a reply, and with hints on at A1 or A2 allows one marked [[en: ...]] on-screen hint; repair_check.py flags a reply that asks a question of the previous reply again without a new sentence, and a misplaced hint, in a scripted ne razumijem exchange against a model, keyless with a fake."
+  - id: V09
+    name: tutor-speech-cleaner
+    deps: [V02, V05]
+    track: now
+    owns: ["voice-agent/speech_text.py"]
+    summary: "A pure streaming cleaner (speech_text.py) strips markdown, list markers, a parenthesis whose text matches the end of the text before it, the brackets of any other parenthesis, marked [[en: ...]] hints (collected) and English sentences outside a hint from each reply, whatever the chunk boundaries, and agent.py runs every reply through it on the way to TTS and to the app's transcript while the chat history keeps the model's own text."
+  - id: V10
+    name: tutor-hint-channel
+    deps: [V05, V08, V09]
+    track: now
+    owns: ["voice-agent/session_options.py"]
+    summary: "The voice agent reads hints from the room metadata (absent: on at A1, off otherwise), builds the prompt with it, and, when a tutor reply is added to the conversation (played, not a discarded preemptive one), publishes each of its hints as JSON {type, text, reply} on the lk.tutor.hint data topic, only with hints on; the reading and the messages are a pure module with keyless tests."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]

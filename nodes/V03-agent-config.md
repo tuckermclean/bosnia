@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | none | D03, V05, V06 | S |
+| done | none | D03, V05, V06, V08 | S |
 
 **Owns:** `voice-agent/config.py`
 
