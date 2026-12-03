@@ -2,7 +2,7 @@ import { buildApp, serverOptions } from "./app.js";
 import { maybeAutoSeed } from "./auto-seed.js";
 import { createDbHandle } from "./db/client.js";
 import { assertProductionSecretsAreSafe, env, isLocalDb } from "./env.js";
-import { createGroqTranscriber } from "./services/groq.js";
+import { createGroqTranscriber, createGroqTranslator } from "./services/groq.js";
 import { createLiveKitMinter } from "./services/livekit.js";
 
 async function main(): Promise<void> {
@@ -23,6 +23,7 @@ async function main(): Promise<void> {
     {
       db,
       transcriber: createGroqTranscriber(),
+      translator: createGroqTranslator(),
       minter: createLiveKitMinter(),
     },
     serverOptions(env),
