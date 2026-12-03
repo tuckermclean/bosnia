@@ -52,5 +52,6 @@ Today the schema drops `hints`, so the on-and-off cases fail and `hints: "yes"` 
 
 - The setting is not stored on the server: the app keeps it on the device (A16) and sends it with each session,
   like the level, so a learner on a second device sets it again.
-- `services/livekit.ts`'s real minter has no test (it needs LiveKit keys); that it writes the metadata, `hints`
-  included, when `hints` is the only field is checked by the reviewer in the diff (B20-AC-3).
+- `services/livekit.ts`'s real minter needs LiveKit keys to reach a server; `tutor-hints.test.ts` checks it with
+  `RoomServiceClient` mocked, as `dep-pins.test.ts` does, and that it writes the metadata, `hints` included, when
+  `hints` is the only field is also checked by the reviewer in the diff (B20-AC-3).
