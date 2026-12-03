@@ -99,6 +99,11 @@ nothing is known red.
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
   follow-up.
+- The voice agent's default `GROQ_LLM_MODEL`, `llama-3.3-70b-versatile`, is no longer served by Groq (issue
+  #77), so with the default settings the tutor fails at its first reply, and nothing checks the keys or models at
+  start-up: `load_config()` runs only when a call is dispatched. V11 makes `openai/gpt-oss-120b` the default and
+  has a worker exit at start, naming the setting, when a key is missing or rejected or a selected model is not
+  served.
 - Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
