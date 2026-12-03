@@ -26,12 +26,14 @@ in a `CORS_ORIGINS` setting:
 An entry is an origin: `http://` or `https://`, a host, and an optional `:port`, with no path, no trailing slash,
 no query and no wildcard. A value with any other entry stops the boot with an error that names `CORS_ORIGINS`,
 because such an entry would never match a browser's `Origin` header. Empty entries (`a,,b`, a trailing comma)
-are dropped. An unset or empty value in production is not an error: it falls back to same-origin only, as OD2
+are dropped. A value whose entries are all empty (e.g. `CORS_ORIGINS=","`) counts as empty, so the default
+applies. An unset or empty value in production is not an error: it falls back to same-origin only, as OD2
 says, so a stack without the setting still works for its own origin.
 
 An allowed origin's requests get `Access-Control-Allow-Origin: <origin>`, and its preflight (`OPTIONS` with
 `Access-Control-Request-Method`) succeeds with the requested method and headers allowed (the app sends
-`Authorization` and `Content-Type`). Any other origin's requests get no `Access-Control-Allow-Origin`, its
+`Authorization` and `Content-Type`). No `Access-Control-Allow-Credentials` header: the app authenticates with a
+bearer token, not a cookie. Any other origin's requests get no `Access-Control-Allow-Origin`, its
 preflight included, so the browser refuses them. CORS is enforced by the browser: the backend still answers a
 request from a disallowed origin as it would without the header, and a request with no `Origin` header (a
 same-origin `GET`, the native app, `curl`) is answered as today.
@@ -57,7 +59,8 @@ no network). Requests go through `app.inject`, except the server-process cases.
   `Origin`, `Access-Control-Request-Method: POST` and `Access-Control-Request-Headers: authorization,
   content-type` answers a 2xx status with `Access-Control-Allow-Origin: https://allowed.example`, an
   `Access-Control-Allow-Methods` that includes `POST` and an `Access-Control-Allow-Headers` that includes
-  `authorization` and `content-type` (case-insensitive).
+  `authorization` and `content-type` (case-insensitive). None of these answers, the preflight included, carries
+  an `Access-Control-Allow-Credentials` header.
 - **A disallowed origin.** With the same list, requests carrying `Origin: https://evil.example`, `Origin:
   http://allowed.example` (another scheme), `Origin: https://allowed.example:8443` (another port) and `Origin:
   https://sub.allowed.example` carry no `Access-Control-Allow-Origin` header, on `GET /health`, `GET /api/courses`
@@ -73,8 +76,9 @@ no network). Requests go through `app.inject`, except the server-process cases.
 - **The setting.** With `process.env` set before a fresh import of `backend/src/env.ts` (`vi.resetModules`), its
   exported `corsOrigins` is:
   - `["https://a.example", "http://localhost:19006"]` for `CORS_ORIGINS` `" https://a.example ,http://localhost:19006,"`;
-  - `["http://localhost:8081"]` with `CORS_ORIGINS` unset, and with it empty, and `DATABASE_URL` unset;
-  - `[]` with `CORS_ORIGINS` unset, and with it empty, and `DATABASE_URL` set to a Postgres URL;
+  - `["http://localhost:8081"]` with `CORS_ORIGINS` unset, with it empty, and with it `","`, and `DATABASE_URL`
+    unset;
+  - `[]` with `CORS_ORIGINS` unset, with it empty, and with it `","`, and `DATABASE_URL` set to a Postgres URL;
   - the list given, whatever `DATABASE_URL` is, when `CORS_ORIGINS` is set;
   and the import throws an error whose message names `CORS_ORIGINS` for each of `https://a.example/`,
   `https://a.example/app`, `https://a.example?x=1`, `*`, `a.example`, `ftp://a.example` and
@@ -95,11 +99,12 @@ no network). Requests go through `app.inject`, except the server-process cases.
 
 - `backend/src/env.ts`: `CORS_ORIGINS`, a string, unset and empty both meaning the default. It exports
   `corsOrigins: string[]`, the list resolved by the table above (split on commas, trimmed, empty entries
-  dropped; the default by `isLocalDb`), and throws an error naming `CORS_ORIGINS` when an entry is not an
+  dropped; a value with no entry left takes the default by `isLocalDb`), and throws an error naming `CORS_ORIGINS` when an entry is not an
   `http(s)` origin. The other settings do not change.
 - `backend/src/app.ts`: `BuildAppOptions` gains `corsOrigins?: string[]`. Present, `@fastify/cors` allows only
   those origins (an empty list allows none); absent, it keeps `origin: true`. The preflight keeps the plugin's
-  answer for an allowed origin. `serverOptions` and `ServerSettings` do not change; `buildApp` stays
+  answer for an allowed origin. `credentials` stays off, so no answer carries
+  `Access-Control-Allow-Credentials`. `serverOptions` and `ServerSettings` do not change; `buildApp` stays
   synchronous.
 - `backend/src/index.ts`: builds the app with `{ ...serverOptions(env), corsOrigins }`, the list from
   `env.ts`. Its boot and failure handling do not change.
@@ -120,10 +125,10 @@ no network). Requests go through `app.inject`, except the server-process cases.
 
 ## Gate
 
-- **B25-AC-1** — With `corsOrigins` given, a request from a listed origin carries `Access-Control-Allow-Origin` with that origin, and its preflight answers a 2xx status that allows the requested method and the `authorization` and `content-type` headers. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
+- **B25-AC-1** — With `corsOrigins` given, a request from a listed origin carries `Access-Control-Allow-Origin` with that origin, and its preflight answers a 2xx status that allows the requested method and the `authorization` and `content-type` headers; neither carries `Access-Control-Allow-Credentials`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
 - **B25-AC-2** — A request from any origin not listed (another host, scheme, port or subdomain; any origin when the list is empty) carries no `Access-Control-Allow-Origin`, its preflight included, and is otherwise answered as without the header. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
 - **B25-AC-3** — A request with no `Origin` header is answered as without the option and carries no `Access-Control-Allow-Origin`; `buildApp(deps)` without `corsOrigins` still echoes any origin. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
-- **B25-AC-4** — `env.ts` reads `CORS_ORIGINS` into `corsOrigins`: the listed origins, trimmed, empty entries dropped; unset or empty, `[]` with `DATABASE_URL` set and `["http://localhost:8081"]` without; an entry that is not an `http(s)` origin with no path makes the import throw an error naming `CORS_ORIGINS`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
+- **B25-AC-4** — `env.ts` reads `CORS_ORIGINS` into `corsOrigins`: the listed origins, trimmed, empty entries dropped; unset, empty or with only empty entries (`","`), `[]` with `DATABASE_URL` set and `["http://localhost:8081"]` without; an entry that is not an `http(s)` origin with no path makes the import throw an error naming `CORS_ORIGINS`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
 - **B25-AC-5** — The server process builds the app with the `corsOrigins` of its settings: started with `CORS_ORIGINS` set, it allows the listed origin and not `http://localhost:8081`; started locally with it empty, it allows `http://localhost:8081` and no other origin. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`, and the reviewer reads `backend/src/index.ts`.
 - **B25-AC-6** — The compose stack's backend gets `CORS_ORIGINS` from `compose/.env`, `https://<DOMAIN>` by default, and `compose/.env.example` names it. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`.
 - **B25-AC-7** — The root `.env.example`, `README.md` and `DEPLOY.md` name `CORS_ORIGINS`, the README names the local default `http://localhost:8081`, and `FOLLOWUPS.md` no longer lists the CORS allowlist as deferred. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/cors-allowlist.test.ts`, and the reviewer reads the changed prose.
