@@ -102,10 +102,21 @@ nothing is known red.
   User-Agent (a 403, `error code: 1010`) and a 429 ends the run with a traceback; V12 sends a User-Agent, retries
   a 429 and flags a repair step after a turn that is not a signal and a reply in which the tutor calls itself Ana,
   the learner's name.
+- The voice agent's default `GROQ_LLM_MODEL`, `llama-3.3-70b-versatile`, is no longer served by Groq (issue
+  #77), so with the default settings the tutor fails at its first reply, and nothing checks the keys or models at
+  start-up: `load_config()` runs only when a call is dispatched. V11 makes `openai/gpt-oss-120b` the default and
+  has a worker exit at start, naming the setting, when a key is missing or rejected or a selected model is not
+  served.
 - Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
   choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
   B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
   female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
+- A lesson is mostly silent: only the listen-and-choose and speak exercises have audio, and only on a press,
+  though the manifest records every vocabulary item and target phrase. B23 has the seed give the
+  multiple-choice, word-bank and match-pairs exercises a URL list per Bosnian string with a recording
+  (`wordAudio`); A19 adds a "Play audio automatically" setting (on by default) that plays the listen and speak
+  phrase when the exercise opens and after Check; A20 gives each recorded Bosnian string a speaker and plays the
+  correct answer after Check, in the Lesson voice.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
