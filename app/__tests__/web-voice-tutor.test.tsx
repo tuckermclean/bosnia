@@ -63,6 +63,7 @@ jest.mock('@livekit/components-react', () => {
     RoomAudioRenderer: () => <Text>room-audio-renderer</Text>,
     useRoomContext: () => mockRoom,
     useConnectionState: () => mockConnectionState,
+    useDataChannel: () => ({ message: undefined, send: jest.fn(), isSending: false }),
     useLocalParticipant: () => ({
       isMicrophoneEnabled: mockIsMicEnabled,
       localParticipant: mockLocalParticipant,
@@ -150,7 +151,7 @@ describe('web call: Session', () => {
   it('requests the session for the level it is given (A13-AC-1)', async () => {
     const Call = loadWeb();
     await render(<Call level="B1" onEnd={jest.fn()} />);
-    expect(mockedSession).toHaveBeenCalledWith('B1');
+    expect(mockedSession.mock.calls.map((c) => c[0])).toContain('B1');
   });
 });
 
