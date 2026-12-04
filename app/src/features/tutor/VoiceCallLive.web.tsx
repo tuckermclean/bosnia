@@ -1,17 +1,20 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ConnectionState } from 'livekit-client';
 import {
   LiveKitRoom,
   RoomAudioRenderer,
   useConnectionState,
+  useDataChannel,
   useLocalParticipant,
   useRoomContext,
   useVoiceAssistant,
 } from '@livekit/components-react';
-import { Button, Card } from '@/components';
+import { Button } from '@/components/Button';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import { useTutorSession } from '@/hooks/useTutor';
+import { useHintsSetting } from './hintsSetting';
+import TutorTranscript, { type TutorHint } from './TutorTranscript';
 import type { CefrLevel } from '@/types/api';
 
 export interface VoiceCallProps {
@@ -35,7 +38,9 @@ export interface VoiceCallProps {
  * `app/tutor-call.tsx`.
  */
 export default function VoiceCallLive({ level, onEnd }: VoiceCallProps) {
-  const sessionQuery = useTutorSession(level);
+  const setting = useHintsSetting(level);
+  // null holds the request until the stored choice is read.
+  const sessionQuery = useTutorSession(level, undefined, setting.ready ? setting.hints : null);
   const [failure, setFailure] = useState<string | null>(null);
   // Stable identities: the room's connect effect depends on onError, so an inline
   // arrow would reconnect the call on every re-render.
@@ -70,7 +75,7 @@ export default function VoiceCallLive({ level, onEnd }: VoiceCallProps) {
     );
   }
 
-  if (sessionQuery.isLoading) {
+  if (!setting.ready || sessionQuery.isLoading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={color.gold500} size="large" />
@@ -113,6 +118,18 @@ function CallContent({ onEnd, sessionId }: { onEnd?: () => void; sessionId?: str
   const { state: agentState, agentTranscriptions } = useVoiceAssistant();
   const { isMicrophoneEnabled, localParticipant } = useLocalParticipant();
   const [interrupting, setInterrupting] = useState(false);
+  const [hints, setHints] = useState<TutorHint[]>([]);
+
+  useDataChannel('lk.tutor.hint', (msg) => {
+    try {
+      const body = JSON.parse(new TextDecoder().decode(msg.payload));
+      if (body && body.type === 'hint' && typeof body.text === 'string' && typeof body.reply === 'string') {
+        setHints((prev) => [...prev, { text: body.text, reply: body.reply }]);
+      }
+    } catch {
+      // A malformed message shows nothing.
+    }
+  });
 
   const isConnected = connectionState === ConnectionState.Connected;
 
@@ -165,20 +182,7 @@ function CallContent({ onEnd, sessionId }: { onEnd?: () => void; sessionId?: str
         <Text style={styles.status}>{statusLabel}</Text>
       </View>
 
-      <Card style={styles.transcriptCard} padded>
-        <Text style={styles.transcriptTitle}>Transkript</Text>
-        <ScrollView style={styles.transcriptScroll}>
-          {agentTranscriptions.length === 0 ? (
-            <Text style={styles.transcriptEmpty}>Say something in Bosnian to start…</Text>
-          ) : (
-            agentTranscriptions.map((seg) => (
-              <Text key={seg.id} style={styles.transcriptLine}>
-                {seg.text}
-              </Text>
-            ))
-          )}
-        </ScrollView>
-      </Card>
+      <TutorTranscript lines={agentTranscriptions} hints={hints} />
 
       <View style={styles.controls}>
         <Pressable
@@ -235,11 +239,6 @@ const styles = StyleSheet.create({
   },
   orbEmoji: { fontSize: 56 },
   status: { color: color.white, fontSize: fontSize.lg, fontWeight: fontWeight.bold },
-  transcriptCard: { maxHeight: 200, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 0 },
-  transcriptTitle: { color: color.gold300, fontSize: fontSize.xs, marginBottom: spacing.xs },
-  transcriptScroll: { maxHeight: 150 },
-  transcriptEmpty: { color: color.gray300, fontSize: fontSize.sm, fontStyle: 'italic' },
-  transcriptLine: { color: color.white, fontSize: fontSize.sm, marginBottom: spacing.xxs },
   controls: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg },
   controlButton: {
     width: 64,

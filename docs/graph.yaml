@@ -97,6 +97,12 @@ nodes:
     track: now
     owns: ["content/test/audio-voices.test.ts"]
     summary: "The audio synthesis reads a voice list (AZURE_TTS_VOICES, default the one voice of AZURE_TTS_VOICE or bs-BA-VesnaNeural) and records every text once per voice in the manifest, adopting a <hash>.mp3 already in the audio folder without a request, so a keyed run with two voices writes both files per text and a rerun synthesizes nothing; audioHash stays the first voice's hash, and the docs name the setting."
+  - id: C10
+    name: exercise-string-audio
+    deps: [C06, C09, B18, C01]
+    track: now
+    owns: ["content/test/exercise-string-audio.test.ts"]
+    summary: "The audio synthesis also records, by their exact text and once per voice of the list, the Bosnian strings of the other exercises (a multiple-choice prompt, its choices unless the direction is bs->en, a word bank's tiles and answer, each match pair's bs), so the seed's lookup by text finds a recording for each; no audioHash is stamped for them, a rerun requests nothing, and the content README says which texts are recorded."
   - id: C11
     name: sentence-pool
     deps: [C02, C04, C05, C06, C07, C09]
@@ -120,7 +126,7 @@ nodes:
     name: env-config
     deps: [B01]
     track: done
-    status: imported
+    status: pinned
     owns: ["backend/src/env.ts"]
     summary: "The backend's settings: best-effort .env loading, the zod-parsed env with keyless defaults, isLocalDb, and the JWT-secret boot guard."
   - id: B03
@@ -351,7 +357,7 @@ nodes:
     name: lesson-runner
     deps: [A02, A03, A05]
     track: done
-    status: imported
+    status: pinned
     owns: ["app/src/features/lesson/", "app/app/lesson/"]
     summary: "The lesson route and runner: exercise sequencing, local hearts, the pass, fail and out-of-hearts summaries, the lesson-complete report, and the five exercise components."
   - id: A07
@@ -462,7 +468,7 @@ nodes:
     name: voice-package
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/README.md", "voice-agent/requirements.txt"]
     summary: "The voice-agent package's README (pipeline, call flow, env vars, run, probe, test, known limitations) and its pinned LiveKit Agents 1.6.4 dependency set with httpx."
   - id: V02
@@ -476,7 +482,7 @@ nodes:
     name: agent-config
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/config.py"]
     summary: "load_config: the worker's settings from the environment, validated lazily, requiring only the selected providers' keys and raising ConfigError that names a missing variable."
   - id: V04
@@ -490,7 +496,7 @@ nodes:
     name: voice-worker
     deps: [V01, V02, V03, V04, B04, B09]
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/agent.py"]
     summary: "The LiveKit Agents worker: Silero VAD prewarm, the STT and LLM provider seams, Azure bs-BA TTS, level and scenario from the room metadata, the tuned turn handling, and turn logging."
   - id: V06

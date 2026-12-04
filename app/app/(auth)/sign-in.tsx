@@ -20,7 +20,7 @@ export default function SignInScreen() {
       await login(email.trim().toLowerCase(), password);
     } catch (e) {
       if (e instanceof ApiError) {
-        setError(e.message);
+        setError(e.status === 400 ? 'Check your email and password.' : e.message);
       } else if (e instanceof NetworkError) {
         setError('Could not sign in. Check your connection.');
       } else {

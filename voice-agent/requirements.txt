@@ -18,7 +18,7 @@ livekit-agents==1.6.4
 livekit-plugins-silero==1.6.4
 
 # Groq -- default STT (whisper-large-v3-turbo, language=bs) and default LLM
-# (llama-3.3-70b-versatile). See agent.py build_stt()/build_llm().
+# (openai/gpt-oss-120b). See agent.py build_stt()/build_llm().
 livekit-plugins-groq==1.6.4
 
 # OpenAI -- alternate LLM provider (LLM_PROVIDER=openai). Also a transitive

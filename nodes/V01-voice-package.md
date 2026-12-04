@@ -33,9 +33,9 @@ none: imported
 
 ## Gate
 
-- **V01-AC-1** — `requirements.txt` pins `livekit-agents`, `livekit-plugins-silero`, `livekit-plugins-groq`, `livekit-plugins-openai` and `livekit-plugins-azure` to the same version, `1.6.4`, and lists `httpx`. *Verify:* unpinned (CI's install step, not a test).
-- **V01-AC-2** — The Deepgram plugin is not installed by default. *Verify:* unpinned.
-- **V01-AC-3** — The README's test command is the one the gate runs for this package (`python -m unittest discover -s tests -t .` from `voice-agent/`). *Verify:* unpinned.
+- **V01-AC-1** — `requirements.txt` pins `livekit-agents`, `livekit-plugins-silero`, `livekit-plugins-groq`, `livekit-plugins-openai` and `livekit-plugins-azure` to the same version, `1.6.4`, and lists `httpx`. *Verify:* `voice-agent/tests/test_v11_dep_pins.py` ("test_v01_ac_1_livekit_packages_pinned_to_same_version_and_httpx_listed").
+- **V01-AC-2** — The Deepgram plugin is not installed by default. *Verify:* `voice-agent/tests/test_v11_dep_pins.py` ("test_v01_ac_2_deepgram_plugin_not_installed_by_default").
+- **V01-AC-3** — The README's test command is the one the gate runs for this package (`python -m unittest discover -s tests -t .` from `voice-agent/`). *Verify:* `voice-agent/tests/test_v11_dep_pins.py` ("test_v01_ac_3_readme_test_command_is_the_gates").
 
 ## Risks
 

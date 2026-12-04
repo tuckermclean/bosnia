@@ -7,7 +7,7 @@ learner's LiveKit room and runs a low-latency, interruptible pipeline:
 ```
 Silero VAD (endpointing + barge-in)
   -> streaming/chunked STT   (Groq whisper-large-v3-turbo, language=bs)
-  -> fast multilingual LLM   (pluggable; default Groq llama-3.3-70b-versatile)
+  -> fast multilingual LLM   (pluggable; default Groq openai/gpt-oss-120b)
   -> Azure Neural TTS bs-BA  (Vesna / Goran, streamed sentence-by-sentence)
   -> audio back to the room
 ```
@@ -70,7 +70,7 @@ not load `.env` files itself, it only reads `os.environ`.
 | `STT_PROVIDER` | no | `groq` (default) or `deepgram` -- see "Swapping the STT provider" below |
 | `LLM_PROVIDER` | no | `groq` (default) or `openai` |
 | `GROQ_STT_MODEL` | no | default `whisper-large-v3-turbo` |
-| `GROQ_LLM_MODEL` | no | default `llama-3.3-70b-versatile` |
+| `GROQ_LLM_MODEL` | no | default `openai/gpt-oss-120b` |
 | `DEEPGRAM_API_KEY` | yes, if `STT_PROVIDER=deepgram` | |
 | `OPENAI_API_KEY` | yes, if `LLM_PROVIDER=openai` | |
 | `OPENAI_LLM_MODEL` | no | default `gpt-4.1-mini` |
@@ -102,6 +102,14 @@ cd voice-agent
 with your LiveKit project and waits for jobs (i.e. learners joining tutor
 rooms). Once the backend mints a room + token and the app joins it, this
 process gets dispatched into that room and the pipeline starts.
+
+A worker started with `start`, `dev`, `console` or `connect` checks its
+settings first and exits at start, naming the setting, when a key is missing
+or rejected (`GROQ_API_KEY`, `OPENAI_API_KEY`) or a selected model
+(`GROQ_LLM_MODEL`, `GROQ_STT_MODEL`, `OPENAI_LLM_MODEL`) is not served to the
+key. When the provider's model list cannot be fetched (network error, timeout,
+429, 5xx, Cloudflare's 403 `error code: ...`), it logs a warning naming the provider and starts anyway.
+`download-files` and `--help` need no settings.
 
 Self-hosting LiveKit (`livekit-server`) instead of LiveKit Cloud works the
 same way -- just point `LIVEKIT_URL` at your own server. Out of scope for

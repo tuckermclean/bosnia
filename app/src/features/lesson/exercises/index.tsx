@@ -11,7 +11,7 @@ export * from './types';
 export { MultipleChoice, WordBank, MatchPairs, ListenChoose, Speak };
 
 /** Renders the right component for `exercise.type`. One case per exercise type. */
-export function ExerciseRenderer({ exercise, onComplete }: ExerciseComponentProps) {
+export function ExerciseRenderer({ exercise, onComplete, slot }: ExerciseComponentProps) {
   switch (exercise.type) {
     case 'multiple_choice':
       return <MultipleChoice exercise={exercise} onComplete={onComplete} />;
@@ -20,9 +20,9 @@ export function ExerciseRenderer({ exercise, onComplete }: ExerciseComponentProp
     case 'match_pairs':
       return <MatchPairs exercise={exercise} onComplete={onComplete} />;
     case 'listen_choose':
-      return <ListenChoose exercise={exercise} onComplete={onComplete} />;
+      return <ListenChoose exercise={exercise} onComplete={onComplete} slot={slot} />;
     case 'speak':
-      return <Speak exercise={exercise} onComplete={onComplete} />;
+      return <Speak exercise={exercise} onComplete={onComplete} slot={slot} />;
     default:
       return <Text>Unsupported exercise type: {exercise.type}</Text>;
   }
