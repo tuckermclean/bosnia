@@ -87,7 +87,14 @@ export default function ProfileScreen() {
             style={styles.hintsRow}
           >
             <Text style={styles.hintsLabel}>Play audio automatically</Text>
-            <Switch value={autoplay === 'on'} onValueChange={(v) => void setAutoplay(v ? 'on' : 'off')} />
+            <View
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              focusable={false}
+            >
+              <Switch value={autoplay === 'on'} tabIndex={-1} />
+            </View>
           </Pressable>
           <Text style={styles.statLabel}>
             Plays each phrase when an exercise opens and the answer after Check. Tapping a word always plays it.
