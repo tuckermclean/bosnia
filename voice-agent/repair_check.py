@@ -6,8 +6,7 @@ Run it (owner's post-merge check, OD7; needs GROQ_API_KEY in the environment):
 
     python repair_check.py [--level A1] [--runs 5] [--model M] [--hints]
 
-The model is --model, else GROQ_LLM_MODEL, else V03's default. Issue #77 may
-require --model. Exit code: 0 when every exchange is clean, 1 when any has a
+The model is --model, else GROQ_LLM_MODEL, else V03's default. Exit code: 0 when every exchange is clean, 1 when any has a
 problem, 2 when GROQ_API_KEY is missing.
 
 Standard library only; importing it reads no environment variable.
@@ -22,9 +21,10 @@ import re
 import sys
 import urllib.request
 
+import config
 from prompts import build_system_prompt
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"  # V03's default GROQ_LLM_MODEL
+DEFAULT_MODEL = config.DEFAULT_GROQ_LLM_MODEL  # V03's default GROQ_LLM_MODEL
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 _HINT_RE = re.compile(r"\[\[en:.*?\]\]", re.DOTALL)
