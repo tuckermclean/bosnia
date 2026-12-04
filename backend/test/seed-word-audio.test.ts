@@ -255,6 +255,28 @@ describe("B23 seed word audio", () => {
     ]);
   });
 
+  it("B23-AC-2 one entry per voice: a voice with two entries for a text keeps the first in manifest order", async () => {
+    const manifest: AudioManifest = {
+      zv1: entry("zv1.mp3", "zdravo", VESNA),
+      zg: entry("zg.mp3", "zdravo", GORAN),
+      zv2: entry("zv2.mp3", "zdravo", VESNA),
+    };
+    const { payloadOf } = await seed(
+      [{ id: "dv1", type: "multiple_choice", prompt: "Hello", translationDirection: "en->bs", answer: "zdravo", choices: ["zdravo", "x"] }],
+      manifest,
+      BASE,
+    );
+    expect(payloadOf("dv1").wordAudio).toEqual([
+      {
+        text: "zdravo",
+        audio: [
+          { voice: GORAN, url: `${BASE}/zg.mp3` },
+          { voice: VESNA, url: `${BASE}/zv1.mp3` },
+        ],
+      },
+    ]);
+  });
+
   it("B23-AC-3 no match: a multiple-choice exercise with no matched string has no wordAudio", async () => {
     const { payloadOf } = await seed(
       [
