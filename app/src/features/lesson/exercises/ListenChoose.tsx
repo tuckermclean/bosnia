@@ -9,7 +9,7 @@ import type { ExerciseComponentProps } from './types';
 
 /**
  * `listen_choose`: learner plays the Bosnian reference audio
- * (`exercise.payload.audioUrl`) and picks what they heard from
+ * (`exercise.payload.audio`, else `audioUrl`) and picks what they heard from
  * `exercise.payload.choices`. Correct answer is `exercise.payload.answer`.
  *
  * Reference audio may be a `PLACEHOLDER://…` sentinel when the content

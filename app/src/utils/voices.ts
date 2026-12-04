@@ -24,7 +24,7 @@ export function chooseAudioUrl(
   setting: LessonVoiceSetting,
   slot: number
 ): string | null {
-  const candidates: { voice?: string; url: string }[] = payload.audio
+  const candidates: { voice?: string; url: string }[] = payload.audio && payload.audio.length > 0
     ? payload.audio.filter((e) => isPlayableAudioUrl(e.url))
     : isPlayableAudioUrl(payload.audioUrl)
       ? [{ url: payload.audioUrl }]
