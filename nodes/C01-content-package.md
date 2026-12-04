@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | R01 | B13, B18, C02, C03, C09, D01 | S |
+| done | R01 | B13, B18, C02, C03, C09, C10, C12, D01 | S |
 
 **Owns:** `content/README.md`, `content/package.json`, `content/tsconfig.json`, `content/vitest.config.ts`
 

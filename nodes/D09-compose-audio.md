@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B18, D07, D08, D06, R02 | C09 | S |
+| now | B18, D07, D08, D06, R02 | C09, D13 | S |
 
 **Owns:** `backend/test/compose-audio.test.ts`
 **Resolves:** #73
