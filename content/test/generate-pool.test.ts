@@ -569,4 +569,58 @@ describe("generate-pool (C12)", () => {
     expect(draft.length).toBeGreaterThanOrEqual(1);
     expect(draft[0]!.prompt).toContain("Dobar dan");
   });
+
+  /** Draft prompt of skill A whose lesson also holds a listen_choose and two multiple_choice exercises. */
+  async function draftPromptWithMixedLesson(): Promise<string> {
+    await setup({ a: existingA, b: fullB, pool: "4" });
+    const skill = makeSkill(A, existingA);
+    type Ex = Skill["lessons"][number]["exercises"][number];
+    skill.lessons[0]!.exercises.push(
+      {
+        id: `${A}-l1-e2`,
+        type: "listen_choose",
+        prompt: "Slušaj i izaberi",
+        targetPhrase: "Tetka Zlatka",
+        answer: "Aunt Zlatka Quokka",
+        choices: ["Aunt Zlatka Quokka", "Uncle Wombat"],
+      } as Ex,
+      {
+        id: `${A}-l1-e3`,
+        type: "multiple_choice",
+        prompt: "Prevedi na bosanski",
+        answer: "Mačka Pjegavica",
+        choices: ["Mačka Pjegavica", "Pas Lutalica"],
+      } as Ex,
+      {
+        id: `${A}-l1-e4`,
+        type: "multiple_choice",
+        prompt: "Prevedi na engleski",
+        translationDirection: "bs->en",
+        answer: "Spotted Platypus Tuesday",
+        choices: ["Spotted Platypus Tuesday", "Striped Heron"],
+      } as Ex,
+    );
+    await writeFile(skillPath(A), `${JSON.stringify(SkillSchema.parse(skill), null, 2)}\n`);
+    const p = provider({ draft: { [A]: [reply(n1, n2, n3)] } });
+    await run(p);
+    const draft = p.of("draft", A);
+    expect(draft.length).toBeGreaterThanOrEqual(1);
+    return draft[0]!.prompt;
+  }
+
+  it("C12-AC-1 the draft prompt names a listen_choose targetPhrase (Bosnian) and not its English answer", async () => {
+    const prompt = await draftPromptWithMixedLesson();
+    expect(prompt).toContain("Tetka Zlatka");
+    expect(prompt).not.toContain("Aunt Zlatka Quokka");
+  });
+
+  it("C12-AC-1 the draft prompt names the Bosnian answer of a multiple_choice with no translationDirection", async () => {
+    const prompt = await draftPromptWithMixedLesson();
+    expect(prompt).toContain("Mačka Pjegavica");
+  });
+
+  it("C12-AC-1 the draft prompt leaves out the English answer of a bs->en multiple_choice", async () => {
+    const prompt = await draftPromptWithMixedLesson();
+    expect(prompt).not.toContain("Spotted Platypus Tuesday");
+  });
 });
