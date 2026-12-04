@@ -537,6 +537,12 @@ nodes:
     track: now
     owns: ["voice-agent/model_check.py"]
     summary: "The voice agent's default GROQ_LLM_MODEL becomes openai/gpt-oss-120b (llama-3.3-70b-versatile is no longer served), every file that named the old default names the new one, and a worker started with start, dev, console or connect exits non-zero, naming the setting, before it registers when a key is missing or rejected or a selected model is not in its provider's model list, checked by a pure module (model_check.py) whose request sends a User-Agent and treats Cloudflare's 403 as unavailable (a warning, the worker starts), with keyless tests on a fake model list and a patched urlopen."
+  - id: V13
+    name: tutor-silence-nudge
+    deps: [V05, V08, V09, V10, V02, V03, V01, D03, D07]
+    track: now
+    owns: ["voice-agent/silence_nudge.py"]
+    summary: "When the tutor's played reply asked a question and the learner then says nothing for TUTOR_SILENCE_SECONDS (default 8, 0 or off disables), the voice agent asks the model once, with no learner turn added, for the next step of the repair ladder in Bosnian; the timing and the instructions are a pure module with keyless tests."
   - id: D01
     name: ci
     deps: [R01, B01, C01, A01, V01]
