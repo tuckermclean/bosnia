@@ -674,3 +674,48 @@ describe('A16-AC-5 tutor tab, review findings', () => {
     expect(screen.getByText(/short English hints?/i)).toBeTruthy();
   });
 });
+
+describe('A16-AC-2 profile, second review findings', () => {
+  const { useCourses } = jest.requireMock('@/hooks/useCourses') as { useCourses: jest.Mock };
+
+  afterEach(() => {
+    useCourses.mockReturnValue({ isLoading: false, isError: false, data: [] });
+  });
+
+  it('A16-AC-2: when the courses query has failed Profile shows no switch and no caption', async () => {
+    useCourses.mockReturnValue({ isLoading: false, isError: true, data: undefined });
+    await render(
+      <QueryClientProvider client={newClient()}>
+        <ProfileScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('logout-button')).toBeTruthy());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(screen.queryByTestId('english-hints-switch')).toBeNull();
+    expect(screen.queryByTestId('english-hints-caption')).toBeNull();
+  });
+
+  it('A16-AC-2: at A1 with a stored off the switch never shows on before the stored choice is read', async () => {
+    await storeChoice(false);
+    let release: () => void = () => undefined;
+    mockSecureGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    useCourses.mockReturnValue({ isLoading: false, isError: false, data: coursesAt('A1') });
+    await render(
+      <QueryClientProvider client={newClient()}>
+        <ProfileScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('logout-button')).toBeTruthy());
+    // The store read is held back: no switch may show the A1 default (on).
+    const held = screen.queryByTestId('english-hints-switch');
+    expect(held === null || held.props.value !== true).toBe(true);
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => expect(screen.getByTestId('english-hints-switch').props.value).toBe(false));
+  });
+});
