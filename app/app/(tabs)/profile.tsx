@@ -80,20 +80,23 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.statLabel}>Alternate plays the female and the male voice in turn.</Text>
           <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel="Play audio automatically"
-            accessibilityState={{ checked: autoplay === 'on' }}
+            accessible={false}
+            focusable={false}
             onPress={() => void setAutoplay(autoplay === 'on' ? 'off' : 'on')}
-            style={styles.hintsRow}
           >
-            <Text style={styles.hintsLabel}>Play audio automatically</Text>
             <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              focusable={false}
+              accessible
+              focusable
+              accessibilityRole="switch"
+              accessibilityLabel="Play audio automatically"
+              accessibilityState={{ checked: autoplay === 'on' }}
+              aria-checked={autoplay === 'on'}
+              style={styles.hintsRow}
             >
-              <Switch value={autoplay === 'on'} tabIndex={-1} />
+              <Text style={styles.hintsLabel}>Play audio automatically</Text>
+              <View style={[styles.track, autoplay === 'on' && styles.trackOn]}>
+                <View style={[styles.thumb, autoplay === 'on' && styles.thumbOn]} />
+              </View>
             </View>
           </Pressable>
           <Text style={styles.statLabel}>
@@ -147,6 +150,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.white,
   },
   optionSelected: { borderColor: color.blue500, backgroundColor: color.blue50 },
+  track: { width: 51, height: 31, borderRadius: 16, padding: 2, backgroundColor: color.gray200, justifyContent: 'center' },
+  trackOn: { backgroundColor: color.blue500 },
+  thumb: { width: 27, height: 27, borderRadius: 14, backgroundColor: color.white },
+  thumbOn: { alignSelf: 'flex-end' },
   optionLabel: { fontSize: fontSize.sm, color: color.gray800 },
   hintsCard: { gap: spacing.xxs },
   hintsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
