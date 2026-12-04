@@ -513,4 +513,60 @@ describe("generate-pool (C12)", () => {
     // the stage is listed in the pipeline steps before audio
     expect(readme.indexOf("npm run generate-pool")).toBeLessThan(readme.indexOf("npm run audio"));
   });
+  // ── Added after review of 52df543 (the lines above are frozen) ──
+
+  it("C12-AC-4 a valid review that differs from the draft is the list appended, not the draft", async () => {
+    await setup({ a: existingA, b: fullB, pool: "4" });
+    const fixed = [n1, n2, n3].map((s) => sent(s.bs, s.words, `Corrected: ${s.bs}`));
+    const p = provider({ draft: { [A]: [reply(n1, n2, n3)] }, review: { [A]: [reply(...fixed)] } });
+    const out = await run(p);
+    expect(out.result).toEqual({ written: [A], failed: [] });
+    expect(p.of("review", A).length).toBeGreaterThanOrEqual(1);
+    expect((await readSkill(A)).sentences).toEqual([...existingA, ...fixed]);
+  });
+
+  it("C12-AC-1 the draft prompt names the skill's existing sentences (bs texts)", async () => {
+    const existing = [sent("Zdravo, hvala", ["zdravo", "hvala"]), sent("Hvala lijepa", ["hvala"])];
+    await setup({ a: existing, b: fullB, pool: "4" });
+    const p = provider({ draft: { [A]: [reply(n1, n2)] } });
+    await run(p);
+    const draft = p.of("draft", A);
+    expect(draft.length).toBeGreaterThanOrEqual(1);
+    for (const s of existing) expect(draft[0]!.prompt).toContain(s.bs);
+  });
+
+  const malformedTails: Array<[string, Sentence]> = [
+    ["empty words and empty en (schema-malformed)", { bs: "Hvala vam", en: "", words: [] }],
+    ["a C11 error (words text that is no vocab)", sent("Hvala vam", ["nepoznato"])],
+  ];
+  it.each(malformedTails)(
+    "C12-AC-1 longer reply: only the first `missing` are kept and checked; a tail with %s does not fail the skill",
+    async (_n, tail) => {
+      await setup({ a: existingA, b: fullB, pool: "4" });
+      const p = provider({ draft: { [A]: [reply(n1, n2, n3, tail)] } });
+      const out = await run(p);
+      expect(out.rejected).toBe(false);
+      expect(out.result).toEqual({ written: [A], failed: [] });
+      expect((await readSkill(A)).sentences).toEqual([...existingA, n1, n2, n3]);
+    },
+  );
+
+  it("C12-AC-1 the draft prompt names the fixed lesson's Bosnian phrases, an en->bs multiple_choice answer included", async () => {
+    await setup({ a: existingA, b: fullB, pool: "4" });
+    const skill = makeSkill(A, existingA);
+    skill.lessons[0]!.exercises.push({
+      id: `${A}-l1-e2`,
+      type: "multiple_choice",
+      prompt: "Kako se kaže: good day?",
+      translationDirection: "en->bs",
+      answer: "Dobar dan",
+      choices: ["Dobar dan", "Laku noć"],
+    } as Skill["lessons"][number]["exercises"][number]);
+    await writeFile(skillPath(A), `${JSON.stringify(SkillSchema.parse(skill), null, 2)}\n`);
+    const p = provider({ draft: { [A]: [reply(n1, n2, n3)] } });
+    await run(p);
+    const draft = p.of("draft", A);
+    expect(draft.length).toBeGreaterThanOrEqual(1);
+    expect(draft[0]!.prompt).toContain("Dobar dan");
+  });
 });
