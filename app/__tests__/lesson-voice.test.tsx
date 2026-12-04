@@ -249,6 +249,85 @@ describe('lesson voice', () => {
     }
   );
 
+  it.each(['female', 'male'] as const)(
+    'Fixed voices at odd slots: with %s a lesson of audio exercises plays that voice at every slot, and ListenChoose and Speak at slot 1 too (A18-AC-3)',
+    async (setting) => {
+      const suffix = setting === 'female' ? 'f' : 'm';
+      const { h, render, fireEvent, waitFor, LessonRunnerScreen, ListenChoose, Speak } = load();
+      save(setting);
+      mockExercises = [
+        listen('os1', { audio: bothVoices('os1') }),
+        listen('os2', { audio: bothVoices('os2') }),
+        speak('os3', { audio: bothVoices('os3') }),
+      ];
+
+      const r = await render(h(LessonRunnerScreen, { lessonId: 'lv-lesson' }));
+      await waitFor(() => expect(lastSource()).toBe(url(`os1-${suffix}`)));
+
+      const advance = async () => {
+        await fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+        await fireEvent.press(rntl.screen.getByText('Check'));
+        await fireEvent.press(rntl.screen.getByText('Continue'));
+      };
+      mockSources.length = 0;
+      await advance();
+      await waitFor(() => expect(lastSource()).toBe(url(`os2-${suffix}`)));
+      mockSources.length = 0;
+      await advance();
+      await waitFor(() => expect(lastSource()).toBe(url(`os3-${suffix}`)));
+      expect(rntl.screen.getByTestId('play-reference')).toBeTruthy();
+      await r.unmount();
+
+      mockSources.length = 0;
+      const a = await render(h(ListenChoose, { exercise: listen('os4', { audio: bothVoices('os4') }), onComplete: jest.fn(), slot: 1 }));
+      await waitFor(() => expect(lastSource()).toBe(url(`os4-${suffix}`)));
+      expect(mockSources.every((s) => s === url(`os4-${suffix}`))).toBe(true);
+      await a.unmount();
+
+      mockSources.length = 0;
+      await render(h(Speak, { exercise: speak('os5', { audio: bothVoices('os5') }), onComplete: jest.fn(), slot: 1 }));
+      await waitFor(() => expect(lastSource()).toBe(url(`os5-${suffix}`)));
+      expect(mockSources.every((s) => s === url(`os5-${suffix}`))).toBe(true);
+      expect(errorSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  it('Lesson, Alternate: a listen exercise then a speak exercise play female, then male (A18-AC-2)', async () => {
+    const { h, render, fireEvent, waitFor, LessonRunnerScreen } = load();
+    mockExercises = [listen('ls1', { audio: bothVoices('ls1') }), speak('ls2', { audio: bothVoices('ls2') })];
+    save('alternate');
+
+    await render(h(LessonRunnerScreen, { lessonId: 'lv-lesson' }));
+    await waitFor(() => expect(lastSource()).toBe(url('ls1-f')));
+
+    mockSources.length = 0;
+    await fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+    await fireEvent.press(rntl.screen.getByText('Check'));
+    await fireEvent.press(rntl.screen.getByText('Continue'));
+    await waitFor(() => expect(lastSource()).toBe(url('ls2-m')));
+    expect(rntl.screen.getByTestId('play-reference')).toBeTruthy();
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(SETTINGS)(
+    'Fallback: Speak with both entries placeholders shows "Audio not available yet" and its player gets null under %s (A18-AC-4)',
+    async (setting) => {
+      const { h, render, waitFor, Speak } = load();
+      save(setting);
+      const audio = [
+        { voice: FEMALE_ID, url: placeholder('sn-f') },
+        { voice: MALE_ID, url: placeholder('sn-m') },
+      ];
+
+      await render(h(Speak, { exercise: speak('sn1', { audio }), onComplete: jest.fn() }));
+      await waitFor(() => expect(mockSources.length).toBeGreaterThan(0));
+      expect(mockSources.every((s) => s === null)).toBe(true);
+      expect(rntl.screen.getByText('Audio not available yet')).toBeTruthy();
+      expect(mockPlay).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+    }
+  );
+
   it('Fallback: with Male voice and a placeholder male entry the player gets the female URL, play enabled (A18-AC-4)', async () => {
     const { h, render, waitFor, ListenChoose, Speak } = load();
     save('male');
