@@ -192,6 +192,13 @@ jobs:
             got=$(req /dev/null -X POST -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -d "$creds" "$base$path")
             expect "$path with only a Bearer token" "$got" 401 Basic
           done
+          for path in /api/auth/register /api/auth/login /api/auth/refresh; do
+            upper=$(echo "$path" | tr a-z A-Z)
+            for variant in "$path/" "$path;x" "${path%/*}//${path##*/}" "$upper"; do
+              got=$(req /dev/null --path-as-is -X POST -H "Authorization: Bearer $access" -H 'Content-Type: application/json' -d "$creds" "$base$variant")
+              expect "$variant with only a Bearer token" "$got" 401 Basic
+            done
+          done
           got=$(req /tmp/refresh.json -u "ci:$pw" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$refresh\"}" "$base/api/auth/refresh")
           expect "/api/auth/refresh with credentials" "$got" 200 any
           jq -e '.accessToken and .refreshToken' /tmp/refresh.json >/dev/null || fail "/api/auth/refresh with credentials returned no token pair"

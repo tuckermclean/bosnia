@@ -87,7 +87,8 @@ production path.
   (from `docker run --rm caddy:2 caddy hash-password`, each `$` written `$$`)
   in `compose/.env`, then `docker compose up -d web`. Basic auth then covers
   the app and the sign-in routes (`/api/auth/register`, `/api/auth/login`,
-  `/api/auth/refresh`): they ask for the credentials. A call to another
+  `/api/auth/refresh`, and any path that begins with one of them): they need
+  the basic credentials. A call to another
   `/api/` path with `Authorization: Bearer ...` (the app's calls after sign-in)
   goes to the backend, which checks the token. `/health` stays open. Only
   someone with the credentials can get a token, and the app works with basic
