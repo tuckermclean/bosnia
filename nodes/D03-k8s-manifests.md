@@ -43,8 +43,8 @@ none: imported
 
 ## Gate
 
-- **D03-AC-1** — Every manifest puts its resources in the `ljiljan` namespace that `namespace.yaml` creates. *Verify:* unpinned.
-- **D03-AC-2** — The tracked Secret is a template with placeholders only, no real key or password (principle 1); the filled-in `deploy/backend-secret.yaml` is gitignored. *Verify:* unpinned.
+- **D03-AC-1** — Every manifest puts its resources in the `ljiljan` namespace that `namespace.yaml` creates. *Verify:* `voice-agent/tests/test_v11_dep_pins.py` ("test_d03_ac_1_namespace_yaml_creates_ljiljan"), `voice-agent/tests/test_v11_dep_pins.py` ("test_d03_ac_1_every_resource_is_in_the_ljiljan_namespace"), `voice-agent/tests/test_v11_dep_pins.py` ("test_d03_ac_1_ingress_ships_commented_out_in_the_ljiljan_namespace").
+- **D03-AC-2** — The tracked Secret is a template with placeholders only, no real key or password (principle 1); the filled-in `deploy/backend-secret.yaml` is gitignored. *Verify:* `voice-agent/tests/test_v11_dep_pins.py` ("test_d03_ac_2_secret_template_holds_placeholders_only"), `voice-agent/tests/test_v11_dep_pins.py` ("test_d03_ac_2_filled_in_secret_is_gitignored").
 - **D03-AC-3** — The backend Deployment runs 2 replicas of the backend image on port 3000 with the `ghcr-pull-secret` image pull Secret, takes its settings from the `backend-secrets` Secret, and probes readiness and liveness on `GET /health`. *Verify:* unpinned.
 - **D03-AC-4** — The `backend` Service exposes the backend's `http` port as port 80 inside the cluster only (ClusterIP); the Ingress ships commented out. *Verify:* unpinned.
 - **D03-AC-5** — The seed Job runs `node backend/dist/scripts/seed-course.js` in the backend image with the same Secret and the `ghcr-pull-secret` image pull Secret, in a pod that is never restarted in place (`restartPolicy: Never`), retried by the Job at most twice (`backoffLimit: 2`). *Verify:* unpinned.
