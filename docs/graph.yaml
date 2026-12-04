@@ -46,7 +46,7 @@ nodes:
     name: course-schema
     deps: [C01]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/schema.ts", "content/src/paths.ts"]
     summary: "The zod schemas of the blueprint, the course contract the backend ingests and the audio manifest, and the pipeline's data paths under CONTENT_DATA_ROOT or the package folder."
   - id: C03
@@ -67,7 +67,7 @@ nodes:
     name: validation
     deps: [C02]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/validate.ts", "content/test/validate.test.ts"]
     summary: "The course validator: answer, word-bank, target-phrase and diacritics errors, duplicate-vocab warnings, and npm run validate's report and exit code."
   - id: C06
@@ -81,7 +81,7 @@ nodes:
     name: review-tooling
     deps: [C02, C04]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/csv.ts", "content/src/export-review.ts", "content/src/apply-review.ts"]
     summary: "The native-speaker review round trip: per-unit Markdown and CSV export, and applying the CSV's corrections with the unit's sign-off to reviewed."
   - id: C08
@@ -554,7 +554,7 @@ nodes:
     name: release
     deps: [D01, B11, V07]
     track: done
-    status: imported
+    status: pinned
     owns: [".github/workflows/release.yml"]
     summary: "The Release workflow: on pushes to main and v* tags, after ci.yml passes, builds and pushes the backend and voice-agent images to GHCR with sha, latest and semver tags."
   - id: D03
@@ -607,3 +607,21 @@ nodes:
     track: now
     owns: ["backend/test/compose-token-routes.test.ts"]
     summary: "With BASIC_AUTH=on the compose stack's Caddy keeps register, login and refresh behind basic auth for every path that begins with one of them (a trailing slash, a ';', a suffix), not only their exact paths, so the rule no longer rests on the backend router's options; a backend test checks the Caddyfile's patterns against the backend's token routes, and the Images job sends each token route's variants (trailing slash, ';', a doubled slash, uppercase) with only a Bearer token and expects Caddy's 401."
+  - id: D11
+    name: compose-published-images
+    deps: [D07, D06, R02]
+    track: now
+    owns: ["backend/test/compose-images.test.ts"]
+    summary: "The compose stack's backend and voice agent run the images Release publishes (ghcr.io/${IMAGE_OWNER}/ljiljan-*:${IMAGE_TAG:-latest}) with no build by default; a compose/compose.build.yaml override, switched on by one COMPOSE_FILE line in compose/.env, builds them from the checkout instead, and the Images job's compose-stack boot always uses it, so a pull request boots its own code; a backend test checks both files and the job, and the README documents the two modes."
+  - id: D12
+    name: multi-arch-images
+    deps: [D02, D06, B11, V07]
+    track: now
+    owns: ["backend/test/image-platforms.test.ts"]
+    summary: "Release builds and publishes the backend and voice-agent images for linux/amd64 and linux/arm64 as one manifest list (QEMU and buildx) and fails unless each pushed digest lists both platforms, and the Images workflow's two image jobs build both platforms on each pull request without pushing, so an arm64 break fails on the PR; a backend test checks the platforms of every build step in both workflows."
+  - id: D13
+    name: compose-proxy-mode
+    deps: [D11, D07, D08, D09, D06, R02, B19]
+    track: now
+    owns: ["backend/test/compose-proxy-mode.test.ts"]
+    summary: "BEHIND_PROXY=on in compose/.env makes the compose stack's Caddy serve DOMAIN over plain HTTP on port 80 with no certificate and no redirect, with the same Caddyfile site block (routing and basic auth) as the default HTTPS mode, and in that mode only it trusts private-range peers and keys each request by its CF-Connecting-IP, which reaches B19's limiter; the Images job checks the mode and that two tunnel clients are counted apart, and the README documents a throwaway test through a Cloudflare Quick Tunnel."

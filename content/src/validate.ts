@@ -12,7 +12,7 @@
  * Exits non-zero on hard failures so this can gate CI.
  */
 import { readFile } from "node:fs/promises";
-import { CourseSchema, type Course, type Exercise } from "./schema.js";
+import { CourseSchema, poolItemId, type Course, type Exercise } from "./schema.js";
 import { COURSE_PATH } from "./paths.js";
 
 export type IssueLevel = "error" | "warning";
@@ -38,6 +38,59 @@ function normWords(s: string): string[] {
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
+}
+
+/** A `words` text and a vocab text are the same word when equal after this. */
+export function normalizeWord(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/^[.,!?;:…"'„“”\s]+|[.,!?;:…"'„“”\s]+$/g, "")
+    .replace(/\s+/g, " ");
+}
+
+function normalizeSentence(s: string): string {
+  return normalizeWord(s);
+}
+
+/**
+ * Errors of one skill's sentences: a blank bs or en, a `words` text naming no
+ * vocab item of the skill or an earlier one (course order), a repeated sentence.
+ */
+export function validateSentences(course: Course, skillId: string): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const skills = course.units.flatMap((u) => u.skills);
+  const idx = skills.findIndex((s) => s.id === skillId);
+  if (idx === -1) return issues;
+  const skill = skills[idx]!;
+
+  const known = new Set<string>();
+  for (const sk of skills.slice(0, idx + 1)) for (const v of sk.vocab) known.add(normalizeWord(v.bs));
+
+  const seen = new Set<string>();
+  (skill.sentences ?? []).forEach((sentence, i) => {
+    const id = poolItemId("sentence", skill.id, i + 1);
+    if (!sentence.bs.trim() || !sentence.en.trim()) {
+      issues.push({
+        level: "error",
+        message: `${id}: sentence has an empty translation (bs="${sentence.bs}", en="${sentence.en}")`,
+      });
+    }
+    for (const w of sentence.words) {
+      if (!known.has(normalizeWord(w))) {
+        issues.push({
+          level: "error",
+          message: `${id}: words "${w}" names no vocab item of ${skill.id} or an earlier skill`,
+        });
+      }
+    }
+    const key = normalizeSentence(sentence.bs);
+    if (seen.has(key)) {
+      issues.push({ level: "error", message: `${id}: duplicate sentence "${sentence.bs}"` });
+    }
+    seen.add(key);
+  });
+  return issues;
 }
 
 function exerciseText(ex: Exercise): string[] {
@@ -68,6 +121,8 @@ export function validateCourse(course: Course): ValidationReport {
   const vocabIndex = new Map<string, Array<{ en: string; skillId: string }>>();
 
   const corpusParts: string[] = [];
+  // A course with no sentence pool anywhere validates exactly as before the pools existed.
+  const courseHasPools = course.units.some((u) => u.skills.some((sk) => (sk.sentences ?? []).length > 0));
 
   for (const unit of course.units) {
     corpusParts.push(unit.title, unit.theme);
@@ -109,6 +164,23 @@ export function validateCourse(course: Course): ValidationReport {
         }
         seen.push({ en: v.en, skillId: skill.id });
         vocabIndex.set(key, seen);
+      }
+
+      issues.push(...validateSentences(course, skill.id));
+      if (!skill.sentences || skill.sentences.length === 0) {
+        if (courseHasPools) issues.push({ level: "warning", message: `${skill.id}: skill has no sentences` });
+      } else {
+        for (const s of skill.sentences) corpusParts.push(s.bs, s.en);
+        for (const v of skill.vocab) {
+          const key = normalizeWord(v.bs);
+          const count = skill.sentences.filter((s) => s.words.some((w) => normalizeWord(w) === key)).length;
+          if (count < 2) {
+            issues.push({
+              level: "warning",
+              message: `${skill.id}: vocab word "${v.bs}" is in ${count} sentence(s), fewer than two`,
+            });
+          }
+        }
       }
 
       for (const lesson of skill.lessons) {

@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | D01, B11, V07 | D03, D04, D06 | S |
+| done | D01, B11, V07 | D03, D04, D06, D12 | S |
 
 **Owns:** `.github/workflows/release.yml`
 
@@ -34,10 +34,10 @@ none: imported
 
 ## Gate
 
-- **D02-AC-1** — On a push to `main` or a `v*` tag, the workflow runs `ci.yml` first and builds no image when it fails. *Verify:* unpinned (the workflow's own runs, not a test).
-- **D02-AC-2** — It pushes `ghcr.io/<owner>/ljiljan-backend`, built from `backend/Dockerfile` with the repository root as the context, and `ghcr.io/<owner>/ljiljan-voice-agent`, built from `voice-agent/Dockerfile` with `voice-agent/` as the context, `<owner>` being the repository owner in lowercase. *Verify:* unpinned.
-- **D02-AC-3** — Each image is tagged `sha-<short commit>` (the commit's first 7 hex digits); a push to the default branch adds `latest`; a semver tag `vX.Y.Z` adds `X.Y.Z`, `X.Y` and `X`. *Verify:* unpinned.
-- **D02-AC-4** — It logs in to GHCR with the workflow's own `GITHUB_TOKEN` and asks for no permission beyond `contents: read` and `packages: write`. *Verify:* unpinned.
+- **D02-AC-1** — On a push to `main` or a `v*` tag, the workflow runs `ci.yml` first and builds no image when it fails. *Verify:* `backend/test/image-platforms.test.ts` ("D02-AC-1: runs on pushes to main and v* tags, gated on the ci.yml tests"), pinned by D12.
+- **D02-AC-2** — It pushes `ghcr.io/<owner>/ljiljan-backend`, built from `backend/Dockerfile` with the repository root as the context, and `ghcr.io/<owner>/ljiljan-voice-agent`, built from `voice-agent/Dockerfile` with `voice-agent/` as the context, `<owner>` being the repository owner in lowercase. *Verify:* `backend/test/image-platforms.test.ts` ("D02-AC-2: pushes each image to its lowercase GHCR path from the right context and Dockerfile"), pinned by D12.
+- **D02-AC-3** — Each image is tagged `sha-<short commit>` (the commit's first 7 hex digits); a push to the default branch adds `latest`; a semver tag `vX.Y.Z` adds `X.Y.Z`, `X.Y` and `X`. *Verify:* `backend/test/image-platforms.test.ts` ("D02-AC-3: tags with the short sha, latest on the default branch, and semver forms"), pinned by D12.
+- **D02-AC-4** — It logs in to GHCR with the workflow's own `GITHUB_TOKEN` and asks for no permission beyond `contents: read` and `packages: write`. *Verify:* `backend/test/image-platforms.test.ts` ("D02-AC-4: authenticates to GHCR with GITHUB_TOKEN and only contents:read, packages:write"), pinned by D12.
 
 ## Risks
 
