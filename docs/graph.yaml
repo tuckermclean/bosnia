@@ -539,7 +539,7 @@ nodes:
     summary: "The voice agent's default GROQ_LLM_MODEL becomes openai/gpt-oss-120b (llama-3.3-70b-versatile is no longer served), every file that named the old default names the new one, and a worker started with start, dev, console or connect exits non-zero, naming the setting, before it registers when a key is missing or rejected or a selected model is not in its provider's model list, checked by a pure module (model_check.py) whose request sends a User-Agent and treats Cloudflare's 403 as unavailable (a warning, the worker starts), with keyless tests on a fake model list and a patched urlopen."
   - id: V12
     name: repair-check-live-run
-    deps: [V02, V08]
+    deps: [V02, V08, V11]
     track: now
     summary: "repair_check.py can run against Groq: every request sends User-Agent ljiljan-repair-check (Cloudflare refuses urllib's default with a 403, error code 1010), a 429 is retried after its retry-after seconds or a backoff up to three times, a request that still fails is reported as that exchange's error instead of a traceback, with the learner's turn not a signal a reply with a sentence starter or a closed choice is flagged, and a reply in which the tutor gives the learner's name Ana as its own is flagged, keyless with a fake urlopen and a fake model."
   - id: V13

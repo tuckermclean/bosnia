@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V02, V08 | none | S |
+| now | V02, V08, V11 | none | S |
 
 **Owns:** no new path: it changes `voice-agent/repair_check.py` (V08) and adds a test file in V02's
 `voice-agent/tests/`.
@@ -29,9 +29,9 @@ exchange's error, flags a sentence starter or a closed choice (the ladder's four
 reply to a turn that is not a signal, and flags a reply in which the tutor gives Ana, the learner's name, as its
 own.
 
-The issue's third point, the default model `llama-3.3-70b-versatile` that Groq no longer serves, is issue #77's,
-whose follow-up makes `repair_check.py` default to the voice agent's new default model. This node does not
-change `DEFAULT_MODEL`.
+The issue's third point, the default model `llama-3.3-70b-versatile` that Groq no longer serves, is done by V11
+(issue #77): `repair_check.py`'s `DEFAULT_MODEL` is already `config.DEFAULT_GROQ_LLM_MODEL`, the served
+`openai/gpt-oss-120b`. This node depends on V11 and does not change `DEFAULT_MODEL`.
 
 ## Tests
 
@@ -106,9 +106,6 @@ calling itself Ana is a problem.
 
 - The tests use a fake `urlopen`; that Groq answers 200 with the User-Agent and how a real 429 looks are shown by
   the owner's run of `python repair_check.py --runs 2` with a Groq key after merge (OD7), recorded on the issue.
-- Until issue #77's follow-up is built, `DEFAULT_MODEL` is a model Groq no longer serves, so the owner's run
-  needs `--model` or `GROQ_LLM_MODEL`. That follow-up changes `DEFAULT_MODEL` and the docstring of the same
-  file; neither node depends on the other, so the one built second brings in the other's change.
 - The repair-step rule is a heuristic. After a fine answer, a closed choice can be fair conversation ("Voliš li
   kafu ili čaj?") and an ellipsis can be style; both are flagged, and the owner reads the printed exchanges.
 - The script keeps "Ja se zovem Ana." (V08's tests use that line), and the learner gives the name only in the
