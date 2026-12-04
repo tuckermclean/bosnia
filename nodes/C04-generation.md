@@ -46,8 +46,8 @@ none: imported
 - **C04-AC-3** — With `force: true`, `generateSkill` regenerates a skill whose file exists (two more LLM calls). *Verify:* `content/test/generate-skill.test.ts` ("regenerates when force:true is passed, even if a cached file exists").
 - **C04-AC-4** — When the self-review reply is not valid JSON, `generateSkill` keeps the validated draft. *Verify:* `content/test/generate-skill.test.ts` ("falls back to the validated draft if the self-review pass returns garbage").
 - **C04-AC-5** — `generateBlueprint` returns the cached `generated/blueprint.json` without an LLM call unless `force` is set, and otherwise writes the schema-validated blueprint for A1→B2. *Verify:* unpinned.
-- **C04-AC-6** — `assembleCourse` writes `generated/course.json` from the blueprint's units and skills in `order`, throws when there is no blueprint, and names the skill when a skill file is missing. *Verify:* unpinned.
-- **C04-AC-7** — `runGenerate` generates only the skills without a file (all of them, and the blueprint, with `--force`), then assembles the course. *Verify:* unpinned.
+- **C04-AC-6** — `assembleCourse` writes `generated/course.json` from the blueprint's units and skills in `order`, throws when there is no blueprint, and names the skill when a skill file is missing. *Verify:* `content/test/sentence-pool.test.ts` ("pin C04-AC-6: assembleCourse writes generated/course.json from the blueprint's units and skills in order"; "pin C04-AC-6: assembleCourse throws when there is no blueprint"; "pin C04-AC-6: assembleCourse names the skill whose file is missing"), pinned by C11.
+- **C04-AC-7** — `runGenerate` generates only the skills without a file (all of them, and the blueprint, with `--force`), then assembles the course. *Verify:* `content/test/sentence-pool.test.ts` ("pin C04-AC-7: runGenerate generates only the skills without a file, then assembles the course"; "pin C04-AC-7: runGenerate with force generates the blueprint and all skills, then assembles the course"), pinned by C11.
 
 ## Risks
 

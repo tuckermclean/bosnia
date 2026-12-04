@@ -22,6 +22,7 @@ export const GENERATED_DIR = path.join(DATA_ROOT, "generated");
 export const SKILLS_DIR = path.join(GENERATED_DIR, "skills");
 export const BLUEPRINT_PATH = path.join(GENERATED_DIR, "blueprint.json");
 export const COURSE_PATH = path.join(GENERATED_DIR, "course.json");
+export const INSTRUCTIONS_PATH = path.join(GENERATED_DIR, "instructions.json");
 
 export const AUDIO_DIR = path.join(DATA_ROOT, "audio-out");
 export const AUDIO_MANIFEST_PATH = path.join(AUDIO_DIR, "manifest.json");

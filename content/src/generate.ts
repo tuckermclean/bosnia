@@ -5,11 +5,11 @@
  */
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { CourseSchema, SkillSchema, UnitSchema, type Course, type Unit } from "./schema.js";
+import { CourseSchema, InstructionsSchema, SkillSchema, UnitSchema, type Course, type Unit } from "./schema.js";
 import { generateBlueprint, loadCachedBlueprint } from "./blueprint.js";
 import { generateSkill } from "./generate-skill.js";
 import { getProvider, type LLMProvider } from "./llm.js";
-import { COURSE_PATH, skillFilePath } from "./paths.js";
+import { COURSE_PATH, INSTRUCTIONS_PATH, skillFilePath } from "./paths.js";
 
 export interface RunGenerateOptions {
   provider?: LLMProvider;
@@ -47,7 +47,11 @@ export async function assembleCourse(): Promise<Course> {
     );
   }
 
-  const course = CourseSchema.parse({ language: "bs", units });
+  const instructions = existsSync(INSTRUCTIONS_PATH)
+    ? InstructionsSchema.parse(JSON.parse(await readFile(INSTRUCTIONS_PATH, "utf-8")))
+    : undefined;
+
+  const course = CourseSchema.parse({ language: "bs", units, ...(instructions ? { instructions } : {}) });
   await writeFile(COURSE_PATH, `${JSON.stringify(course, null, 2)}\n`, "utf-8");
   return course;
 }

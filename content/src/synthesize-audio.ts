@@ -180,6 +180,14 @@ export async function synthesizeAudio(envOverride?: SynthEnv): Promise<Synthesiz
       }
     }
 
+    for (const sentence of skill.sentences ?? []) {
+      const hash = await ensure(sentence.bs);
+      if (sentence.audioHash !== hash) {
+        sentence.audioHash = hash;
+        changed = true;
+      }
+    }
+
     for (const lesson of skill.lessons) {
       for (const ex of lesson.exercises) {
         if (ex.type !== "listen_choose" && ex.type !== "speak") continue;
