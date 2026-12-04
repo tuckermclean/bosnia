@@ -494,5 +494,217 @@ class FourthRedTests(unittest.TestCase):
                                      list(whole.dropped_english))
 
 
+# Fifth RED: closers (quotes, emphasis, backtick) between the end punctuation and
+# the whitespace end a sentence; the words love, take, said, like are not English
+# markers; a hint opener cut off at the very end of a reply is not spoken.
+CLOSER_CASES = [
+    ("**Bravo!** Sada probaj ovo.", "Bravo! Sada probaj ovo.", [], []),
+    (
+        "Ka\u017ee: \u201eKako se zove\u0161?\u201c Polako, bez \u017eurbe.",
+        "Ka\u017ee: \u201eKako se zove\u0161?\u201c Polako, bez \u017eurbe.",
+        [],
+        [],
+    ),
+    (
+        'Odli\u010dno! "Ja sam Ana." Now you try it.',
+        'Odli\u010dno! "Ja sam Ana."',
+        [],
+        ["Now you try it."],
+    ),
+    (
+        "Ka\u017ee se \u201eDobar dan.\u201c That is good day.",
+        "Ka\u017ee se \u201eDobar dan.\u201c",
+        [],
+        ["That is good day."],
+    ),
+    (
+        "Ka\u017ee se \u00bbDobar dan.\u00ab That is good day.",
+        "Ka\u017ee se \u00bbDobar dan.\u00ab",
+        [],
+        ["That is good day."],
+    ),
+    (
+        "Ka\u017ee se 'Dobar dan.' That is good day.",
+        "Ka\u017ee se 'Dobar dan.'",
+        [],
+        ["That is good day."],
+    ),
+    (
+        "Ka\u017ee se _Dobar dan._ That is good day.",
+        "Ka\u017ee se Dobar dan.",
+        [],
+        ["That is good day."],
+    ),
+    (
+        "Ka\u017ee se `Dobar dan.` That is good day.",
+        "Ka\u017ee se Dobar dan.",
+        [],
+        ["That is good day."],
+    ),
+    (
+        "**Kako se zove\u0161?** Kako se zove\u0161? Dobro.",
+        "Kako se zove\u0161? Dobro.",
+        [],
+        [],
+    ),
+    (
+        "Dobro. \u201eDobro.\u201c Kako si?",
+        "Dobro. \u201eDobro.\u201c Kako si?",
+        [],
+        [],
+    ),
+]
+LIKE_CASES = [
+    "Hello, Like!",
+    "Hi, Like!",
+    "Hello, Said!",
+    "Thanks, Take!",
+    "Hello, Love!",
+]
+OPENER_CASES = [
+    ("Dobro. [[en", "Dobro."),
+    ("Dobro. [[en:", "Dobro."),
+    ("Dobro. [[e", "Dobro."),
+    ("Dobro. [[", "Dobro."),
+    ("Dobro. [[en ", "Dobro."),
+    ("Dobro. [[ en", "Dobro."),
+]
+FIFTH_STREAM_TEXTS = (
+    [t for t, _s, _h, _d in CLOSER_CASES]
+    + [t for t, _s in OPENER_CASES]
+    + LIKE_CASES
+)
+
+
+class FifthRedClosersTests(unittest.TestCase):
+    def test_ac1_ac3_closers_end_sentences_whole(self):
+        st = _st()
+        for text, speech, hints, dropped in CLOSER_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.hints), hints)
+                self.assertEqual([_norm(d) for d in r.dropped_english], dropped)
+
+    def test_ac4_closer_cases_stream_like_whole_reply(self):
+        st = _st()
+        for text, _s, _h, _d in CLOSER_CASES:
+            whole = st.clean_reply(text)
+            splits = [[text[:i], text[i:]] for i in range(len(text) + 1)]
+            words = text.split(" ")
+            by_word = [w + " " for w in words[:-1]] + words[-1:]
+            for chunks in splits + [list(text), by_word]:
+                with self.subTest(text=text, chunks=chunks):
+                    total, rc = _stream(st, chunks)
+                    self.assertEqual(_norm(total), _norm(whole.speech))
+                    self.assertEqual(list(rc.hints), list(whole.hints))
+                    self.assertEqual([_norm(d) for d in rc.dropped_english],
+                                     [_norm(d) for d in whole.dropped_english])
+
+    def test_ac4_bold_sentence_let_out_before_flush(self):
+        st = _st()
+        text = "**Bravo!** Sada probaj ovo."
+        rc = st.ReplyCleaner()
+        out = ""
+        for piece in ["**Bravo!** ", "Sada ", "probaj ", "ovo."]:
+            out += rc.push(piece)
+        self.assertIn("Bravo!", out)
+        self.assertNotIn("*", out)
+        out += rc.flush()
+        self.assertEqual(_norm(out), _norm(st.clean_reply(text).speech))
+
+    def test_ac4_bold_sentence_let_out_with_prefix_before_flush(self):
+        st = _st()
+        rc = st.ReplyCleaner()
+        out = rc.push("**Bravo!** Sada")
+        self.assertIn("Bravo!", out)
+        self.assertNotIn("*", out)
+        out += rc.push(" probaj ovo.") + rc.flush()
+        self.assertEqual(_norm(out), "Bravo! Sada probaj ovo.")
+
+    def test_ac4_bold_sentence_let_out_one_char_at_a_time_before_flush(self):
+        st = _st()
+        rc = st.ReplyCleaner()
+        out = ""
+        for ch in "**Bravo!** Sada probaj ovo.":
+            out += rc.push(ch)
+            if "Bravo!" in out:
+                break
+        self.assertIn("Bravo!", out)
+
+    def test_ac4_quoted_question_let_out_before_flush(self):
+        st = _st()
+        text = "Ka\u017ee: \u201eKako se zove\u0161?\u201c Polako, bez \u017eurbe."
+        rc = st.ReplyCleaner()
+        out = rc.push("Ka\u017ee: \u201eKako se zove\u0161?\u201c Polako")
+        self.assertIn("Kako se zove\u0161?", out)
+        out += rc.push(", bez \u017eurbe.") + rc.flush()
+        self.assertEqual(_norm(out), _norm(st.clean_reply(text).speech))
+        rc = st.ReplyCleaner()
+        out = "".join(rc.push(w) for w in
+                      ["Ka\u017ee: ", "\u201eKako ", "se ", "zove\u0161?\u201c ", "Polako, "])
+        self.assertIn("Kako se zove\u0161?", out)
+
+    def test_ac4_quoted_english_sentence_dropped_when_streamed(self):
+        st = _st()
+        text = 'Odli\u010dno! "Ja sam Ana." Now you try it.'
+        rc = st.ReplyCleaner()
+        out = rc.push(text[:-4]) + rc.push(text[-4:]) + rc.flush()
+        self.assertEqual(_norm(out), 'Odli\u010dno! "Ja sam Ana."')
+        self.assertEqual([_norm(d) for d in rc.dropped_english],
+                         ["Now you try it."])
+
+
+class FifthRedWordsTests(unittest.TestCase):
+    def test_ac3_love_take_said_like_not_on_english_list(self):
+        st = _st()
+        words = getattr(st, "ENGLISH_WORDS", None)
+        if words is None:
+            self.skipTest("module exposes no English word list")
+        for w in ("love", "take", "said", "like"):
+            with self.subTest(word=w):
+                self.assertNotIn(w, words)
+
+    def test_ac3_sentences_with_love_take_said_like_are_kept(self):
+        st = _st()
+        for text in LIKE_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, text)
+                self.assertEqual(list(r.dropped_english), [])
+
+
+class FifthRedOpenerTests(unittest.TestCase):
+    def test_ac2_cut_off_opener_at_end_is_not_spoken(self):
+        st = _st()
+        for text, speech in OPENER_CASES:
+            with self.subTest(text=text):
+                r = st.clean_reply(text)
+                self.assertEqual(r.speech, speech)
+                self.assertEqual(list(r.dropped_english), [])
+        self.assertEqual(list(st.clean_reply("Dobro. [[en").hints), [])
+
+    def test_ac4_cut_off_opener_is_not_spoken_when_streamed(self):
+        st = _st()
+        for text, speech in OPENER_CASES:
+            for chunks in ([text], list(text),
+                           [text[:-1], text[-1:]], [text[:7], text[7:]]):
+                with self.subTest(text=text, chunks=chunks):
+                    total, rc = _stream(st, chunks)
+                    self.assertEqual(_norm(total), speech)
+                    self.assertNotIn("[", total)
+
+    def test_ac4_new_cases_every_two_chunk_split_and_by_char(self):
+        st = _st()
+        for text in LIKE_CASES + [t for t, _s in OPENER_CASES]:
+            whole = st.clean_reply(text)
+            splits = [[text[:i], text[i:]] for i in range(len(text) + 1)]
+            for chunks in splits + [list(text)]:
+                with self.subTest(text=text, chunks=chunks):
+                    total, rc = _stream(st, chunks)
+                    self.assertEqual(_norm(total), _norm(whole.speech))
+                    self.assertEqual(list(rc.hints), list(whole.hints))
+
+
 if __name__ == "__main__":
     unittest.main()
