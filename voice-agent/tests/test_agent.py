@@ -899,5 +899,141 @@ class TutorAgentTranscriptionTests(_WiredCase):
             self.assertIsNone(asyncio.run(go()))
 
 
+# ---------------------------------------------------------------------------
+# V10: the hints setting and the hint channel (V10-AC-3).
+# ---------------------------------------------------------------------------
+class _V10Participant:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.calls = []
+
+    async def publish_data(self, payload, *args, **kwargs):
+        self.calls.append((payload, args, kwargs))
+        if self.fail:
+            raise RuntimeError("publish failed")
+
+
+def _v10_ctx(meta, participant=None):
+    ctx = _ctx(job_metadata=json.dumps(meta))
+    ctx.room.local_participant = participant if participant is not None else _V10Participant()
+    return ctx
+
+
+class V10InstructionsTests(_AgentTestCase):
+    def test_v10_ac_3_instructions_use_the_hints_setting(self):
+        from prompts import build_system_prompt
+
+        ctx = _v10_ctx({"level": "A2", "scenario": "cafe", "hints": True})
+        session = self.run_entry(ctx)
+        (started,) = session.started
+        self.assertEqual(
+            started["agent"].instructions, build_system_prompt("A2", "cafe", True)
+        )
+
+    def test_v10_ac_3_instructions_hints_on_by_default_at_a1(self):
+        from prompts import build_system_prompt
+
+        session = self.run_entry(_v10_ctx({"level": "A1", "scenario": "cafe"}))
+        (started,) = session.started
+        self.assertEqual(
+            started["agent"].instructions, build_system_prompt("A1", "cafe", True)
+        )
+
+    def test_v10_ac_3_instructions_hints_off_when_the_setting_is_false(self):
+        from prompts import build_system_prompt
+
+        session = self.run_entry(_v10_ctx({"level": "A1", "hints": False}))
+        (started,) = session.started
+        self.assertEqual(started["agent"].instructions, build_system_prompt("A1", None, False))
+
+
+class V10HintPublishTests(_AgentTestCase):
+    TOPIC = "lk.tutor.hint"
+
+    def play(self, meta, items, participant=None):
+        """Run the entrypoint, emit the items inside the running loop, let tasks finish."""
+        participant = participant if participant is not None else _V10Participant()
+        ctx = _v10_ctx(meta, participant)
+        holder = {}
+
+        async def go():
+            await agent.entrypoint(ctx)
+            session = _AgentSession.instances[-1]
+            holder["session"] = session
+            for item in items:
+                self.emit(session, item)
+            for _ in range(20):
+                await asyncio.sleep(0)
+
+        asyncio.run(go())
+        return participant, _FakeTurnLogger.instances[-1]
+
+    def expected(self, text):
+        import session_options
+
+        return [
+            (m, {"reliable": True, "topic": self.TOPIC})
+            for m in session_options.hint_messages(text)
+        ]
+
+    def published(self, participant):
+        return [(c[0], c[2]) for c in participant.calls]
+
+    def test_v10_ac_3_assistant_item_with_hints_on_publishes_each_hint_in_order(self):
+        text = "Dobar dan! [[en: Good day.]] Kako si? [[en: How are you?]]"
+        expected = self.expected(text)
+        self.assertEqual(len(expected), 2)
+        participant, _ = self.play(
+            {"level": "A1", "hints": True}, [self.item("assistant", text)]
+        )
+        self.assertEqual(self.published(participant), expected)
+        for payload, args, kwargs in participant.calls:
+            self.assertIsInstance(payload, bytes)
+
+    def test_v10_ac_3_assistant_item_without_a_hint_publishes_nothing(self):
+        participant, logger = self.play(
+            {"level": "A1", "hints": True}, [self.item("assistant", "Kako si?")]
+        )
+        self.assertEqual(participant.calls, [])
+        self.assertEqual(len(logger.turns), 1)
+
+    def test_v10_ac_3_nothing_is_published_with_hints_off(self):
+        text = "Kako si? [[en: How are you?]]"
+        participant, logger = self.play(
+            {"level": "A1", "hints": False}, [self.item("assistant", text)]
+        )
+        self.assertEqual(participant.calls, [])
+        self.assertEqual(len(logger.turns), 1)
+
+    def test_v10_ac_3_nothing_is_published_by_default_from_a2_up(self):
+        text = "Kako si? [[en: How are you?]]"
+        participant, _ = self.play({"level": "B1"}, [self.item("assistant", text)])
+        self.assertEqual(participant.calls, [])
+
+    def test_v10_ac_3_a_user_item_publishes_nothing(self):
+        participant, logger = self.play(
+            {"level": "A1", "hints": True},
+            [self.item("user", "Kako si? [[en: How are you?]]")],
+        )
+        self.assertEqual(participant.calls, [])
+        self.assertEqual(len(logger.turns), 1)
+
+    def test_v10_ac_3_nothing_is_published_without_an_item(self):
+        participant, _ = self.play({"level": "A1", "hints": True}, [])
+        self.assertEqual(participant.calls, [])
+
+    def test_v10_ac_3_a_failed_publish_is_logged_and_does_not_end_the_call(self):
+        text = "Dobar dan! [[en: Good day.]] Kako si? [[en: How are you?]]"
+        participant = _V10Participant(fail=True)
+        with self.assertLogs("voice-agent", level="WARNING"):
+            participant, logger = self.play(
+                {"level": "A1", "hints": True},
+                [self.item("assistant", text), self.item("assistant", "Dobro.")],
+                participant,
+            )
+        self.assertGreaterEqual(len(participant.calls), 1)
+        self.assertEqual([t[1] for t in logger.turns], [text, "Dobro."])
+
+
 if __name__ == "__main__":
     unittest.main()
