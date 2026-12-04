@@ -246,6 +246,18 @@ nodes:
     track: now
     owns: ["backend/test/seed-word-audio.test.ts"]
     summary: "The seed gives each multiple-choice, word-bank and match-pairs exercise a wordAudio list, one {text, audio: [{voice, url}]} per Bosnian string of its payload whose exact text has a manifest entry (the prompt, the choices unless the direction is bs->en, a word bank's answer, each pair's bs), each voice's URL built by B18's rule and placeholders kept, so the app can play every recorded Bosnian word."
+  - id: B24
+    name: login-password-any-length
+    deps: [B05, B10]
+    track: now
+    owns: ["backend/test/login-password-length.test.ts"]
+    summary: "Login accepts a password of any length from 1 to 256 characters, so a short or wrong password is answered 401 \"Invalid email or password\" after the same Argon2 verify, and the 8-character rule stays on register only."
+  - id: B25
+    name: cors-allowlist
+    deps: [B02, B10, B19, R02, D04, D07]
+    track: now
+    owns: ["backend/test/cors-allowlist.test.ts"]
+    summary: "The server process allows cross-origin requests only from the origins a CORS_ORIGINS env setting lists (unset: none in production, the Expo web dev server http://localhost:8081 on a local PGlite backend; an entry that is not an http(s) origin stops the boot), the compose stack sets it to https://<DOMAIN>, and the docs name it; buildApp without the option keeps any origin, as B10's pins test it."
   - id: A01
     name: app-package
     deps: []
@@ -374,6 +386,12 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-word-audio.test.tsx"]
     summary: "Every Bosnian string of a multiple-choice, word-bank or match-pairs exercise with a playable wordAudio entry gets a speaker that plays it in the lesson voice without changing the answer (the prompt, the choices, each tile, each Bosnian card, and a word bank's answer after Check), a string without one gets none, and after Check the correct answer plays once when it has a recording, unless Play audio automatically is off."
+  - id: A21
+    name: auth-form-messages
+    deps: [A03, A04]
+    track: now
+    owns: ["app/__tests__/auth-form-messages.test.tsx"]
+    summary: "Sign in answers a 400 with \"Check your email and password.\" and sign up with what is wrong, read from the 400's issue paths (an invalid email, a password under 8 characters), so neither screen ever shows the bare \"Validation error\"."
   - id: V01
     name: voice-package
     deps: []
@@ -505,3 +523,9 @@ nodes:
     track: now
     owns: ["backend/test/compose-audio.test.ts"]
     summary: "The compose stack's Caddy serves the synthesized .mp3 files of content/audio-out/ at https://<DOMAIN>/audio/ with an audio content type, the backend's AUDIO_BASE_URL defaults to that address, and the README documents the Docker-only command that synthesizes the audio with the Azure key, rebuilds the backend and reseeds; a backend test checks the files and the Images job fetches a sample file through Caddy."
+  - id: D10
+    name: compose-token-route-variants
+    deps: [D08, D07, D06, R02]
+    track: now
+    owns: ["backend/test/compose-token-routes.test.ts"]
+    summary: "With BASIC_AUTH=on the compose stack's Caddy keeps register, login and refresh behind basic auth for every path that begins with one of them (a trailing slash, a ';', a suffix), not only their exact paths, so the rule no longer rests on the backend router's options; a backend test checks the Caddyfile's patterns against the backend's token routes, and the Images job sends each token route's variants (trailing slash, ';', a doubled slash, uppercase) with only a Bearer token and expects Caddy's 401."
