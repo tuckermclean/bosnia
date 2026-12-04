@@ -24,6 +24,13 @@
  * Audio URLs: `AUDIO_BASE_URL` (env) is the address the synthesized files are
  * served from; unset or empty, every exercise keeps a `PLACEHOLDER://` url.
  *
+ * Pool items: one `pool_items` row per vocab item, sentence and instruction of the course
+ * (ids `<skillId>-vocab-<n>`, `<skillId>-sentence-<n>`, `instruction-<key>`), upserted with every
+ * column set; rows the course no longer has are deleted. A sentence's `words` are the pool ids of
+ * the vocab items its texts name (normalised; own skill first, then the nearest earlier skill).
+ * An item's `audio` is ordered like an exercise's, found by its exact `bs` text in the same by-text
+ * manifest index; instructions get none.
+ *
  * Idempotent: every row is upserted by id, so reruns after content regeneration
  * (or partial-content dev iterations) are safe.
  *
@@ -32,9 +39,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { inArray } from "drizzle-orm";
 import { createDbHandle } from "../src/db/client.js";
 import type { Db } from "../src/db/client.js";
-import { courses, exercises, lessons, skills, units } from "../src/db/schema.js";
+import { courses, exercises, lessons, poolItems, skills, units } from "../src/db/schema.js";
 import type { ExercisePayload, ExerciseType, ReviewStatus } from "../src/db/schema.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -84,6 +92,8 @@ export interface RawSkill {
   grammarTip: string;
   reviewStatus: ReviewStatus;
   lessons: RawLesson[];
+  vocab?: { bs: string; en: string; audioHash?: string }[];
+  sentences?: { bs: string; en: string; words: string[]; audioHash?: string }[];
 }
 export interface RawUnit {
   id: string;
@@ -97,7 +107,11 @@ export interface RawUnit {
 export interface RawCourse {
   language: string;
   units: RawUnit[];
+  instructions?: { reviewStatus: ReviewStatus; items: Record<string, { bs: string; en: string }> };
 }
+
+// C11's INSTRUCTION_KEYS order (content/src/schema.ts; the backend does not import content/).
+const INSTRUCTION_KEYS = ["translate", "translate_sentence", "choose_word", "listen", "match", "build", "say"] as const;
 
 export interface AudioManifestEntry {
   url: string;
@@ -117,6 +131,7 @@ export interface SeedCourseResult {
   exerciseCount: number;
   audioHits: number;
   audioMisses: number;
+  poolItems: number;
 }
 
 function resolveAudioUrl(url: string, base: string | undefined): string {
@@ -124,6 +139,11 @@ function resolveAudioUrl(url: string, base: string | undefined): string {
   const name = url.split("/").filter(Boolean).pop() ?? url;
   const root = (base ?? "").replace(/\/+$/, "");
   return root ? `${root}/${name}` : `PLACEHOLDER://${name}`;
+}
+
+const EDGE_PUNCT = /^[.,!?;:…"'„“”]+|[.,!?;:…"'„“”]+$/g;
+function normalizeText(t: string): string {
+  return t.trim().toLowerCase().replace(EDGE_PUNCT, "").replace(/\s+/g, " ").trim();
 }
 
 async function readJson<T>(filePath: string): Promise<T | undefined> {
@@ -319,7 +339,93 @@ export async function seedCourse(
     }
   }
 
-  return { unitCount, skillCount, lessonCount, exerciseCount, audioHits, audioMisses };
+  // ── Pool items ──
+  type PoolRow = typeof poolItems.$inferInsert;
+  const poolRows: PoolRow[] = [];
+  const audioFor = (bs: string, audioHash: string | undefined): { voice: string; url: string }[] => {
+    const group = byText.get(bs) ?? [];
+    const first = audioHash ? manifest[audioHash] : undefined;
+    const out: { voice: string; url: string }[] = [];
+    if (first) out.push({ voice: first.voice, url: resolveAudioUrl(first.url, options.audioBaseUrl) });
+    for (const [, e] of group) {
+      if (out.some((a) => a.voice === e.voice)) continue;
+      out.push({ voice: e.voice, url: resolveAudioUrl(e.url, options.audioBaseUrl) });
+    }
+    return out;
+  };
+  const earlierVocab: Map<string, string>[] = []; // normalised text -> first pool id, per skill in course order
+  for (const unit of course.units) {
+    for (const skill of unit.skills) {
+      const own = new Map<string, string>();
+      for (const [i, v] of (skill.vocab ?? []).entries()) {
+        const id = `${skill.id}-vocab-${i + 1}`;
+        const key = normalizeText(v.bs);
+        if (!own.has(key)) own.set(key, id);
+        poolRows.push({
+          id,
+          skillId: skill.id,
+          kind: "word",
+          orderIndex: i + 1,
+          bs: v.bs,
+          en: v.en,
+          words: [],
+          audio: audioFor(v.bs, v.audioHash),
+          reviewStatus: skill.reviewStatus,
+        });
+      }
+      earlierVocab.push(own);
+      const scopes = [own, ...earlierVocab.slice(0, -1).reverse()];
+      for (const [i, sen] of (skill.sentences ?? []).entries()) {
+        const words: string[] = [];
+        for (const text of sen.words) {
+          const key = normalizeText(text);
+          const id = scopes.map((m) => m.get(key)).find((x) => x !== undefined);
+          if (id !== undefined && !words.includes(id)) words.push(id);
+        }
+        poolRows.push({
+          id: `${skill.id}-sentence-${i + 1}`,
+          skillId: skill.id,
+          kind: "sentence",
+          orderIndex: i + 1,
+          bs: sen.bs,
+          en: sen.en,
+          words,
+          audio: audioFor(sen.bs, sen.audioHash),
+          reviewStatus: skill.reviewStatus,
+        });
+      }
+    }
+  }
+  if (course.instructions) {
+    for (const [i, key] of INSTRUCTION_KEYS.entries()) {
+      const item = course.instructions.items[key];
+      if (!item) continue;
+      poolRows.push({
+        id: `instruction-${key}`,
+        skillId: null,
+        kind: "instruction",
+        orderIndex: i + 1,
+        bs: item.bs,
+        en: item.en,
+        words: [],
+        audio: [],
+        reviewStatus: course.instructions.reviewStatus,
+      });
+    }
+  }
+  for (const row of poolRows) {
+    const { id, ...set } = row;
+    await db.insert(poolItems).values(row).onConflictDoUpdate({ target: poolItems.id, set });
+  }
+  const keep = new Set(poolRows.map((r) => r.id));
+  const stale = (await db.select({ id: poolItems.id }).from(poolItems))
+    .map((r) => r.id)
+    .filter((id) => !keep.has(id));
+  for (let i = 0; i < stale.length; i += 1000) {
+    await db.delete(poolItems).where(inArray(poolItems.id, stale.slice(i, i + 1000)));
+  }
+
+  return { unitCount, skillCount, lessonCount, exerciseCount, audioHits, audioMisses, poolItems: poolRows.length };
 }
 
 async function main(): Promise<void> {

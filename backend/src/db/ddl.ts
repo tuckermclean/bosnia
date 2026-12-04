@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS exercises (
   review_status text NOT NULL DEFAULT 'unreviewed'
 );
 
+CREATE TABLE IF NOT EXISTS pool_items (
+  id text PRIMARY KEY,
+  skill_id text REFERENCES skills(id),
+  kind text NOT NULL,
+  order_index integer NOT NULL,
+  bs text NOT NULL,
+  en text NOT NULL,
+  words jsonb NOT NULL DEFAULT '[]',
+  audio jsonb NOT NULL DEFAULT '[]',
+  review_status text NOT NULL DEFAULT 'unreviewed'
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id text PRIMARY KEY,
   email text NOT NULL UNIQUE,
