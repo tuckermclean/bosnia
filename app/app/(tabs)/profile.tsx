@@ -1,6 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
+import { useCourses } from '@/hooks/useCourses';
+import { deriveLearnerLevel } from '@/features/tutor/level';
+import { useHintsSetting } from '@/features/tutor/hintsSetting';
 import { useProgress } from '@/hooks/useProgress';
 import { useAuthStore } from '@/state/authStore';
 import { useLessonVoice, useLessonVoiceStore, type LessonVoice } from '@/state/lessonVoiceStore';
@@ -20,6 +23,8 @@ export default function ProfileScreen() {
 
   const lessonVoice = useLessonVoice();
   const setLessonVoice = useLessonVoiceStore((s) => s.setVoice);
+  const coursesQuery = useCourses();
+  const hintsSetting = useHintsSetting(deriveLearnerLevel(coursesQuery.data));
 
   const stats = progressQuery.data?.stats;
 
@@ -72,6 +77,21 @@ export default function ProfileScreen() {
           </View>
           <Text style={styles.statLabel}>Alternate plays the female and the male voice in turn.</Text>
         </Card>
+        {coursesQuery.data !== undefined && hintsSetting.ready && hintsSetting.applies && (
+          <Card style={styles.hintsCard} padded>
+            <View style={styles.hintsRow}>
+              <Text style={styles.hintsLabel}>English hints</Text>
+              <Switch
+                testID="english-hints-switch"
+                value={hintsSetting.hints}
+                onValueChange={(value) => void hintsSetting.setHints(value)}
+              />
+            </View>
+            <Text testID="english-hints-caption" style={styles.statLabel}>
+              Short English hints appear on screen in the voice tutor when you are stuck. Ljilja always speaks Bosnian.
+            </Text>
+          </Card>
+        )}
       </View>
 
       <View style={styles.footer}>
@@ -105,5 +125,8 @@ const styles = StyleSheet.create({
   },
   optionSelected: { borderColor: color.blue500, backgroundColor: color.blue50 },
   optionLabel: { fontSize: fontSize.sm, color: color.gray800 },
+  hintsCard: { gap: spacing.xxs },
+  hintsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  hintsLabel: { fontSize: fontSize.md, fontWeight: fontWeight.medium, color: color.blue900 },
   footer: { marginTop: 'auto', paddingBottom: spacing.md },
 });

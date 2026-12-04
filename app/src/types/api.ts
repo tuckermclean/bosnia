@@ -187,4 +187,14 @@ export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2';
 export interface TutorSessionRequest {
   level?: CefrLevel;
   scenario?: string;
+  /** Show English hints on screen (A1/A2 setting). */
+  hints?: boolean;
+}
+
+export interface TutorTranslateRequest {
+  text: string;
+}
+
+export interface TutorTranslateResponse {
+  translation: string;
 }

@@ -4,6 +4,7 @@ import { Link } from 'expo-router';
 import { Button, TextField } from '@/components';
 import { useAuthStore } from '@/state/authStore';
 import { ApiError, NetworkError } from '@/api/client';
+import { signUpBadRequestMessage } from '@/api/authMessages';
 import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
 
 export default function SignUpScreen() {
@@ -22,7 +23,7 @@ export default function SignUpScreen() {
       await register(email.trim().toLowerCase(), password);
     } catch (e) {
       if (e instanceof ApiError) {
-        setError(e.message);
+        setError(e.status === 400 ? signUpBadRequestMessage(e.body) : e.message);
       } else if (e instanceof NetworkError) {
         setError('Could not create your account. Check your connection.');
       } else {

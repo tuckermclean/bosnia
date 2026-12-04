@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | B01 | B03, B04, B05, B10, B12, B21, D03, D04 | S |
+| done | B01 | B03, B04, B05, B10, B12, B19, B21, B25, D03, D04 | S |
 
 **Owns:** `backend/src/env.ts`
 
@@ -41,7 +41,7 @@ none: imported
 - **B02-AC-2** — `isLocalDb` is true exactly when `DATABASE_URL` is empty or blank. *Verify:* `backend/test/env.test.ts` ("pin B02-AC-2: isLocalDb is true exactly when DATABASE_URL is blank"), pinned by B12.
 - **B02-AC-3** — With `DATABASE_URL` set, `assertProductionSecretsAreSafe()` throws, naming `JWT_ACCESS_SECRET` and/or `JWT_REFRESH_SECRET`, when the secret starts with `dev-` (an unset secret takes its `dev-` default); in local mode it never throws. *Verify:* `backend/test/env.test.ts` ("pin B02-AC-3: production secret guard refuses dev- secrets"), pinned by B12.
 - **B02-AC-4** — `AUTO_SEED` accepts only `"true"` or `"false"`, and `PORT` defaults to 3000. *Verify:* `backend/test/env.test.ts` ("pin B02-AC-4: AUTO_SEED and PORT parsing"), pinned by B12.
-- **B02-AC-5** — The root `.env` and then `backend/.env` are loaded when present, and a missing file is ignored. Neither overwrites a variable already set, so for a key in both files the root's value wins, and a variable set in the shell beats both. *Verify:* unpinned.
+- **B02-AC-5** — The root `.env` and then `backend/.env` are loaded when present, and a missing file is ignored. Neither overwrites a variable already set, so for a key in both files the root's value wins, and a variable set in the shell beats both. *Verify:* `backend/test/cors-allowlist.test.ts` ("pin B02-AC-5: root .env then backend/.env are loaded without overriding"), pinned by B25.
 
 ## Risks
 

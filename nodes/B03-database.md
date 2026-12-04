@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | B02 | B04, B05, B06, B07, B08, B09, B10, B22, D04 | M |
+| done | B02 | B04, B05, B06, B07, B08, B09, B10, B22, B23, D04 | M |
 
 **Owns:** `backend/src/db/schema.ts`, `backend/src/db/ddl.ts`, `backend/src/db/client.ts`
 
@@ -40,7 +40,7 @@ none: imported
 - **B03-AC-2** — A new user's `user_stats` row starts at 5 hearts and 0 xp (the table's defaults). *Verify:* `backend/test/progress.test.ts` ("updates xp/streak/hearts and persists a lesson attempt").
 - **B03-AC-3** — `initSchema()` is safe to run on a database that already has the tables (every statement is `IF NOT EXISTS`). *Verify:* unpinned.
 - **B03-AC-4** — With `DATABASE_URL` set, `createDbHandle()` connects to Postgres; without it, to PGlite, on disk at `PGLITE_PATH` when set and in memory otherwise. *Verify:* unpinned.
-- **B03-AC-5** — Skills and exercises default to `review_status` `unreviewed`. *Verify:* unpinned.
+- **B03-AC-5** — Skills and exercises default to `review_status` `unreviewed`. *Verify:* `backend/test/seed-audio-voices.test.ts` ("pin B03-AC-5: a skill and an exercise inserted without reviewStatus read back unreviewed"), pinned by B22.
 
 ## Risks
 
