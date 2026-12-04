@@ -141,9 +141,10 @@ function resolveAudioUrl(url: string, base: string | undefined): string {
   return root ? `${root}/${name}` : `PLACEHOLDER://${name}`;
 }
 
-const EDGE_PUNCT = /^[.,!?;:…"'„“”]+|[.,!?;:…"'„“”]+$/g;
+// Same rule as C11's `normalizeWord` (content/src/validate.ts): whitespace is part of the edge class.
+const EDGE_PUNCT = /^[.,!?;:…"'„“”\s]+|[.,!?;:…"'„“”\s]+$/g;
 function normalizeText(t: string): string {
-  return t.trim().toLowerCase().replace(EDGE_PUNCT, "").replace(/\s+/g, " ").trim();
+  return t.trim().toLowerCase().replace(EDGE_PUNCT, "").replace(/\s+/g, " ");
 }
 
 async function readJson<T>(filePath: string): Promise<T | undefined> {
@@ -347,8 +348,11 @@ export async function seedCourse(
     const first = audioHash ? manifest[audioHash] : undefined;
     const out: { voice: string; url: string }[] = [];
     if (first) out.push({ voice: first.voice, url: resolveAudioUrl(first.url, options.audioBaseUrl) });
-    for (const [, e] of group) {
-      if (out.some((a) => a.voice === e.voice)) continue;
+    for (const [hash, e] of group) {
+      if (first) {
+        // As an exercise gets (B22): every other-voice entry for the text, in manifest order.
+        if (hash === audioHash || e.voice === first.voice) continue;
+      } else if (out.some((a) => a.voice === e.voice)) continue;
       out.push({ voice: e.voice, url: resolveAudioUrl(e.url, options.audioBaseUrl) });
     }
     return out;
