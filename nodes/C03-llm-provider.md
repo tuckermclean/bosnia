@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | C01 | C04 | S |
+| done | C01 | C04, C12 | S |
 
 **Owns:** `content/src/llm.ts`, `content/test/llm.test.ts`
 
