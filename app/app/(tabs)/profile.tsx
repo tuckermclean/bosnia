@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TouchableWithoutFeedback, View } from 'react-native';
 import { Button, Card, HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
 import { useCourses } from '@/hooks/useCourses';
 import { deriveLearnerLevel } from '@/features/tutor/level';
@@ -79,26 +79,21 @@ export default function ProfileScreen() {
             })}
           </View>
           <Text style={styles.statLabel}>Alternate plays the female and the male voice in turn.</Text>
-          <Pressable
-            accessible={false}
-            focusable={false}
+          {/* One element is the switch: TouchableWithoutFeedback puts its press handlers, role, label and
+              state on the View it wraps, and the View keeps its own aria-checked for the web. */}
+          <TouchableWithoutFeedback
+            accessibilityRole="switch"
+            accessibilityLabel="Play audio automatically"
+            accessibilityState={{ checked: autoplay === 'on' }}
             onPress={() => void setAutoplay(autoplay === 'on' ? 'off' : 'on')}
           >
-            <View
-              accessible
-              focusable
-              accessibilityRole="switch"
-              accessibilityLabel="Play audio automatically"
-              accessibilityState={{ checked: autoplay === 'on' }}
-              aria-checked={autoplay === 'on'}
-              style={styles.hintsRow}
-            >
+            <View aria-checked={autoplay === 'on'} style={styles.hintsRow}>
               <Text style={styles.hintsLabel}>Play audio automatically</Text>
               <View style={[styles.track, autoplay === 'on' && styles.trackOn]}>
                 <View style={[styles.thumb, autoplay === 'on' && styles.thumbOn]} />
               </View>
             </View>
-          </Pressable>
+          </TouchableWithoutFeedback>
           <Text style={styles.statLabel}>
             Plays each phrase when an exercise opens and the answer after Check. Tapping a word always plays it.
           </Text>
