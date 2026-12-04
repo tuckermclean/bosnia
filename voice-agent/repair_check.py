@@ -6,8 +6,8 @@ Run it (owner's post-merge check, OD7; needs GROQ_API_KEY in the environment):
 
     python repair_check.py [--level A1] [--runs 5] [--model M] [--hints]
 
-The model is --model, else GROQ_LLM_MODEL, else V03's default. Exit code: 0 when every exchange is clean, 1 when any has a
-problem, 2 when GROQ_API_KEY is missing.
+The model is --model, else GROQ_LLM_MODEL, else V03's default. Exit code: 0 when every exchange is
+clean, 1 when any has a problem, 2 when GROQ_API_KEY is missing.
 
 Standard library only; importing it reads no environment variable.
 """

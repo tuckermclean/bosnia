@@ -108,7 +108,7 @@ settings first and exits at start, naming the setting, when a key is missing
 or rejected (`GROQ_API_KEY`, `OPENAI_API_KEY`) or a selected model
 (`GROQ_LLM_MODEL`, `GROQ_STT_MODEL`, `OPENAI_LLM_MODEL`) is not served to the
 key. When the provider's model list cannot be fetched (network error, timeout,
-429, 5xx), it logs a warning naming the provider and starts anyway.
+429, 5xx, Cloudflare's 403 `error code: ...`), it logs a warning naming the provider and starts anyway.
 `download-files` and `--help` need no settings.
 
 Self-hosting LiveKit (`livekit-server`) instead of LiveKit Cloud works the

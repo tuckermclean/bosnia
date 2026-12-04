@@ -7,6 +7,7 @@ for the subcommands that run the worker.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import sys
@@ -35,11 +36,11 @@ class ModelListUnavailable(Exception):
 
 
 def fetch_model_ids(provider: str, api_key: str, timeout: float = 10.0) -> list[str]:
-    req = urllib.request.Request(
-        _URLS[provider],
-        headers={"Authorization": f"Bearer {api_key}", "User-Agent": "ljiljan-voice-agent"},
-    )
     try:
+        req = urllib.request.Request(
+            _URLS[provider],
+            headers={"Authorization": f"Bearer {api_key}", "User-Agent": "ljiljan-voice-agent"},
+        )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read()
     except urllib.error.HTTPError as e:
@@ -53,7 +54,10 @@ def fetch_model_ids(provider: str, api_key: str, timeout: float = 10.0) -> list[
             if not body.startswith("error code:"):
                 raise ModelListRejected(f"{provider} rejected the API key (HTTP 403)") from None
         raise ModelListUnavailable(f"{provider} model list unavailable (HTTP {e.code})") from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except ValueError:
+        # http.client refuses a header value with a newline; its message holds the key.
+        raise ModelListRejected(f"{provider} API key is not a valid header value") from None
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
         raise ModelListUnavailable(f"{provider} model list unavailable ({type(e).__name__})") from None
     try:
         data = json.loads(raw)
