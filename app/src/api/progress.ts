@@ -2,7 +2,8 @@ import { api } from './client';
 import type {
   AnswerRequest,
   AnswerResponse,
-  LessonCompleteRequest,   LessonCompleteResponse,
+  LessonCompleteRequest,
+  LessonCompleteResponse,
   ProgressResponse,
 } from '@/types/api';
 
