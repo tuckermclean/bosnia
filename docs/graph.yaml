@@ -290,7 +290,7 @@ nodes:
     name: pronunciation-ui
     deps: [A02, A03]
     track: done
-    status: imported
+    status: pinned
     owns: ["app/src/features/pronunciation/", "app/src/utils/"]
     summary: "RecordExercise: record with expo-audio, auto-submit to the pronunciation route, show the score, per-word chips and transcript; and the http(s)-only playable-audio check."
   - id: A06
