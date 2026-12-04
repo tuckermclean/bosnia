@@ -8,7 +8,7 @@ import { registerGlobals } from '@livekit/react-native';
 registerGlobals();
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LiveKitRoom, useLocalParticipant, useVoiceAssistant } from '@livekit/react-native';
 import { ConnectionState } from 'livekit-client';
 import { useConnectionState, useDataChannel, useRoomContext } from '@livekit/components-react';

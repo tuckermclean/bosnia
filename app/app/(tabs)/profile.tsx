@@ -45,7 +45,7 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      {hintsSetting.applies && (
+      {!coursesQuery.isLoading && hintsSetting.applies && (
         <Card style={styles.hintsCard} padded>
           <View style={styles.hintsRow}>
             <Text style={styles.hintsLabel}>English hints</Text>
@@ -56,7 +56,7 @@ export default function ProfileScreen() {
             />
           </View>
           <Text testID="english-hints-caption" style={styles.statLabel}>
-            Show English on screen under Ljilja's Bosnian during a call. She still speaks only Bosnian.
+            Short English hints appear on screen in the voice tutor when you are stuck. Ljilja always speaks Bosnian.
           </Text>
         </Card>
       )}
