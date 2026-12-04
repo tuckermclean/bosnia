@@ -231,6 +231,35 @@ describe('Profile', () => {
     expect(checked()).toBe(true);
     expect(errorSpy).not.toHaveBeenCalled();
   });
+
+  it('the autoplay row is one accessible switch: no other accessible switch inside it, and no inner control toggles the setting on its own (A19-AC-1)', async () => {
+    mockStore.set(ACCESS_KEY, 'access');
+    mockStore.set(REFRESH_KEY, 'refresh');
+    const c = load();
+    await c.render(profileEl(c));
+    await rntl.waitFor(() => expect(checked()).toBe(true));
+
+    const row = switchEl();
+    // No second accessible switch inside the labelled one (hidden ones are excluded by default).
+    const inner = rntl.within(row).queryAllByRole('switch');
+    expect(inner.filter((e: any) => e !== row).length).toBe(0);
+
+    // No descendant host element toggles the setting by itself.
+    const before = new Map(mockStore);
+    const walk = (e: any) => {
+      for (const child of e.children ?? []) {
+        if (typeof child === 'string') continue;
+        if (typeof child.props?.onValueChange === 'function') {
+          rntl.fireEvent(child, 'valueChange', false);
+        }
+        walk(child);
+      }
+    };
+    walk(row);
+    await flush();
+    expect(mockStore.get(AUTOPLAY_KEY)).toBe(before.get(AUTOPLAY_KEY));
+    expect(checked()).toBe(true);
+  });
 });
 
 describe('Autoplay on open', () => {
