@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { progressApi } from '@/api';
 import { Button, Card, HeartsBar, ProgressBar, ScreenContainer } from '@/components';
 import { useLesson } from '@/hooks/useLesson';
 import { useProgress, useCompleteLesson } from '@/hooks/useProgress';
@@ -175,7 +176,13 @@ function LessonRunnerBody({
           <ExerciseRenderer
             key={`${lessonId}-${runner.currentExercise.id}-${runner.currentIndex}`}
             exercise={runner.currentExercise}
-            onComplete={runner.handleComplete}
+            onComplete={(result) => {
+              // Fire-and-forget: a failed post is silent and never blocks the lesson.
+              void progressApi
+                .recordAnswer({ exerciseId: runner.currentExercise!.id, correct: result.correct })
+                .catch(() => {});
+              runner.handleComplete(result);
+            }}
             slot={slots.get(`${runner.currentIndex}`) ?? 0}
           />
         ) : (
