@@ -188,3 +188,11 @@ export interface TutorSessionRequest {
   /** Show English hints on screen (A1/A2 setting). */
   hints?: boolean;
 }
+
+export interface TutorTranslateRequest {
+  text: string;
+}
+
+export interface TutorTranslateResponse {
+  translation: string;
+}
