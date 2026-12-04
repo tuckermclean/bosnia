@@ -671,3 +671,530 @@ describe("pins", () => {
     expect(`${r.stdout}${r.stderr}`).toContain("Usage: apply-review <unitId>");
   }, 60_000);
 });
+
+// ── C11: sentence pool, instructions ─────────────────────────────────────────
+
+// The new exports are read through dynamic imports typed loosely, so a missing
+// export fails the one case that uses it (not the whole file, not the typecheck).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Loose = any;
+
+const KEYS = ["translate", "translate_sentence", "choose_word", "listen", "match", "build", "say"];
+
+function makeInstructions(status: "unreviewed" | "reviewed" = "unreviewed"): Loose {
+  const items: Record<string, { bs: string; en: string }> = {};
+  for (const k of KEYS) items[k] = { bs: `uputa-${k}-zz`, en: `instruction ${k} zz` };
+  return { reviewStatus: status, items };
+}
+
+function sentence(bs: string, en: string, words: string[]): Loose {
+  return { bs, en, words };
+}
+
+/** makeCourse() with sentence pools: s1 has two, s2 one, the second unit's skill one. */
+function makePoolCourse(): Loose {
+  const c: Loose = makeCourse();
+  c.units[0].skills[0].sentences = [
+    sentence("Hvala lijepa.", "Thank you very much.", ["hvala"]),
+    sentence("Molim te, hvala.", "Please, thanks.", ["molim", "hvala"]),
+  ];
+  c.units[0].skills[1].sentences = [sentence("Kuća je velika.", "The house is big.", ["kuća"])];
+  c.units[1].skills[0].sentences = [sentence("Voda je hladna.", "The water is cold.", ["voda"])];
+  return c;
+}
+
+function useRoot(prefix: string): () => string {
+  let root = "";
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), prefix));
+    vi.resetModules();
+    process.env.CONTENT_DATA_ROOT = root;
+  });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    delete process.env.CONTENT_DATA_ROOT;
+    await rm(root, { recursive: true, force: true });
+  });
+  return () => root;
+}
+
+describe("schema", () => {
+  it("C11-AC-1: a course with sentences and instructions parses and keeps both", async () => {
+    const mod: Loose = await import("../src/schema.js");
+    const c = makePoolCourse();
+    c.instructions = makeInstructions();
+    const parsed: Loose = CourseSchema.parse(c);
+    expect(parsed.units[0].skills[0].sentences).toEqual(c.units[0].skills[0].sentences);
+    expect(parsed.units[1].skills[0].sentences).toEqual(c.units[1].skills[0].sentences);
+    expect(parsed.instructions).toEqual(c.instructions);
+    expect(mod.InstructionsSchema.safeParse(makeInstructions("reviewed")).success).toBe(true);
+
+    const withHash = makePoolCourse();
+    withHash.units[0].skills[0].sentences[0].audioHash = "abc123";
+    expect((CourseSchema.parse(withHash) as Loose).units[0].skills[0].sentences[0].audioHash).toBe("abc123");
+  });
+
+  it("C11-AC-1: a course without sentences or instructions parses", async () => {
+    const mod: Loose = await import("../src/schema.js");
+    expect(mod.InstructionsSchema).toBeDefined();
+    const parsed: Loose = CourseSchema.parse(makeCourse());
+    expect(parsed.instructions).toBeUndefined();
+    expect(parsed.units[0].skills[0].sentences).toBeUndefined();
+    expect(CourseSchema.safeParse(makeCourse()).success).toBe(true);
+  });
+
+  it("C11-AC-1: an empty words, an instruction without bs, an items missing a key and an unknown key are rejected", async () => {
+    const mod: Loose = await import("../src/schema.js");
+    const good = makePoolCourse();
+    good.instructions = makeInstructions();
+    expect(CourseSchema.safeParse(good).success).toBe(true);
+    expect(mod.InstructionsSchema.safeParse(good.instructions).success).toBe(true);
+
+    const emptyWords = structuredClone(good);
+    emptyWords.units[0].skills[0].sentences[0].words = [];
+    expect(CourseSchema.safeParse(emptyWords).success).toBe(false);
+
+    const blankBs = structuredClone(good);
+    blankBs.units[0].skills[0].sentences[0].bs = "";
+    expect(CourseSchema.safeParse(blankBs).success).toBe(false);
+
+    const noBs = structuredClone(good);
+    delete noBs.instructions.items.build.bs;
+    expect(CourseSchema.safeParse(noBs).success).toBe(false);
+    expect(mod.InstructionsSchema.safeParse(noBs.instructions).success).toBe(false);
+
+    const missing = structuredClone(good);
+    delete missing.instructions.items.say;
+    expect(CourseSchema.safeParse(missing).success).toBe(false);
+    expect(mod.InstructionsSchema.safeParse(missing.instructions).success).toBe(false);
+
+    const unknown = structuredClone(good);
+    unknown.instructions.items.extra = { bs: "x", en: "y" };
+    expect(CourseSchema.safeParse(unknown).success).toBe(false);
+    expect(mod.InstructionsSchema.safeParse(unknown.instructions).success).toBe(false);
+  });
+});
+
+describe("pool ids", () => {
+  it("C11-AC-2: poolItemId and instructionPoolId give the pool ids", async () => {
+    const mod: Loose = await import("../src/schema.js");
+    expect(mod.poolItemId("vocab", "a1-u1-s1", 3)).toBe("a1-u1-s1-vocab-3");
+    expect(mod.poolItemId("sentence", "a1-u1-s1", 2)).toBe("a1-u1-s1-sentence-2");
+    expect(mod.instructionPoolId("build")).toBe("instruction-build");
+  });
+
+  it("C11-AC-2: INSTRUCTION_KEYS lists the seven keys in order", async () => {
+    const mod: Loose = await import("../src/schema.js");
+    expect([...mod.INSTRUCTION_KEYS]).toEqual([
+      "translate",
+      "translate_sentence",
+      "choose_word",
+      "listen",
+      "match",
+      "build",
+      "say",
+    ]);
+  });
+});
+
+describe("instructions file", () => {
+  const getRoot = useRoot("content-c11-instr-");
+
+  it("C11-AC-3: assembleCourse copies instructions.json into course.json when it exists, and writes none without it", async () => {
+    const root = getRoot();
+    const course = makeCourse();
+    await writeSkillFiles(root, course);
+    await writeJson(path.join(root, "generated", "blueprint.json"), blueprintOf(course));
+    const instructions = makeInstructions("reviewed");
+    const paths: Loose = await import("../src/paths.js");
+    expect(paths.INSTRUCTIONS_PATH).toBe(path.join(root, "generated", "instructions.json"));
+    await writeJson(paths.INSTRUCTIONS_PATH, instructions);
+
+    const { assembleCourse } = await import("../src/generate.js");
+    const result: Loose = await assembleCourse();
+    expect(result.instructions).toEqual(instructions);
+    const onDisk = JSON.parse(await readFile(path.join(root, "generated", "course.json"), "utf-8"));
+    expect(onDisk.instructions).toEqual(instructions);
+    expect(onDisk.units.map((u: { id: string }) => u.id)).toEqual(["a1-u1", "a1-u2"]);
+
+    await rm(paths.INSTRUCTIONS_PATH);
+    const without: Loose = await assembleCourse();
+    expect(without.instructions).toBeUndefined();
+    const onDisk2 = JSON.parse(await readFile(path.join(root, "generated", "course.json"), "utf-8"));
+    expect("instructions" in onDisk2).toBe(false);
+    expect(onDisk2).toEqual(course);
+  });
+});
+
+describe("validation", () => {
+  const issuesOf = async (c: Loose, skillId: string) => {
+    const v: Loose = await import("../src/validate.js");
+    return v.validateSentences(c, skillId) as Array<{ level: string; message: string }>;
+  };
+  const errorsOfSkill = async (c: Loose, skillId: string) =>
+    (await issuesOf(c, skillId)).filter((i) => i.level === "error");
+
+  it("C11-AC-4: a words text of a later skill is an error naming the pool id", async () => {
+    const c = makePoolCourse();
+    c.units[0].skills[0].sentences = [sentence("Kuća je tu.", "The house is here.", ["kuća"])];
+    const errs = await errorsOfSkill(c, "a1-u1-s1");
+    expect(errs).toHaveLength(1);
+    expect(errs[0]!.message).toContain("a1-u1-s1-sentence-1");
+  });
+
+  it("C11-AC-4: a words text that is no vocab item is an error naming the pool id", async () => {
+    const c = makePoolCourse();
+    c.units[0].skills[0].sentences = [
+      sentence("Hvala lijepa.", "Thank you.", ["hvala"]),
+      sentence("Nešto drugo.", "Something else.", ["nepostojeće"]),
+    ];
+    const errs = await errorsOfSkill(c, "a1-u1-s1");
+    expect(errs).toHaveLength(1);
+    expect(errs[0]!.message).toContain("a1-u1-s1-sentence-2");
+    expect(errs[0]!.message).not.toContain("a1-u1-s1-sentence-1");
+  });
+
+  it("C11-AC-4: a words text that differs from a vocab item only by case and a trailing ? is fine", async () => {
+    const c = makePoolCourse();
+    c.units[0].skills[0].sentences = [sentence("Hvala?", "Thanks?", ["HVALA?"])];
+    expect(await issuesOf(c, "a1-u1-s1")).toEqual([]);
+    c.units[0].skills[0].sentences = [sentence("Hvala?", "Thanks?", ["  Hvala ?! "])];
+    expect(await errorsOfSkill(c, "a1-u1-s1")).toEqual([]);
+  });
+
+  it("C11-AC-4: a duplicate sentence is an error naming its pool id", async () => {
+    const c = makePoolCourse();
+    c.units[0].skills[0].sentences = [
+      sentence("Hvala lijepa.", "Thank you very much.", ["hvala"]),
+      sentence("hvala lijepa", "Thanks a lot.", ["hvala"]),
+    ];
+    const errs = await errorsOfSkill(c, "a1-u1-s1");
+    expect(errs).toHaveLength(1);
+    expect(errs[0]!.message).toContain("a1-u1-s1-sentence-2");
+  });
+
+  it("C11-AC-4: a sentence naming an earlier skill's word is fine, in the same unit and an earlier unit", async () => {
+    const c = makePoolCourse();
+    c.units[0].skills[1].sentences = [sentence("Hvala za kuću.", "Thanks for the house.", ["hvala", "kuća"])];
+    expect(await errorsOfSkill(c, "a1-u1-s2")).toEqual([]);
+    c.units[1].skills[0].sentences = [sentence("Molim vodu.", "Water, please.", ["molim", "voda"])];
+    expect(await errorsOfSkill(c, "a1-u2-s1")).toEqual([]);
+    // And the whole pool of the fixture is clean.
+    expect(await errorsOfSkill(makePoolCourse(), "a1-u1-s1")).toEqual([]);
+  });
+
+  it("C11-AC-4: validateCourse reports errors of sentences, naming the pool id", () => {
+    const c = makePoolCourse();
+    c.units[0].skills[0].sentences = [sentence("Kuća je tu.", "The house is here.", ["kuća"])];
+    const report = validateCourse(c);
+    expect(report.ok).toBe(false);
+    expect(
+      report.issues.some((i) => i.level === "error" && i.message.includes("a1-u1-s1-sentence-1")),
+    ).toBe(true);
+  });
+
+  it("C11-AC-4: validateCourse warns of a skill without sentences and a word in fewer than two, and stays ok", () => {
+    const c = makePoolCourse();
+    const report = validateCourse(c);
+    expect(report.errorCount).toBe(0);
+    expect(report.ok).toBe(true);
+    const warnings = report.issues.filter((i) => i.level === "warning").map((i) => i.message);
+    expect(report.warningCount).toBe(warnings.length);
+    // a1-u2-s1 has a pool, a1-u1-s1 too; drop the pool of a1-u1-s2 to get a skill without sentences.
+    const c2 = makePoolCourse();
+    delete c2.units[0].skills[1].sentences;
+    const w2 = validateCourse(c2)
+      .issues.filter((i) => i.level === "warning")
+      .map((i) => i.message);
+    expect(w2.some((m) => m.includes("a1-u1-s2"))).toBe(true);
+    // "kuća" of a1-u1-s2 now in no sentence; "molim" is in one sentence only (a1-u1-s1-sentence-2).
+    expect(warnings.some((m) => m.includes("molim"))).toBe(true);
+    // "hvala" is in two sentences of its skill: no warning for it.
+    expect(warnings.some((m) => m.includes("hvala"))).toBe(false);
+    expect(validateCourse(c2).ok).toBe(true);
+  });
+
+  it("C11-AC-4: a course whose only diacritics are in a sentence passes the course-wide diacritic check", () => {
+    const base = makeCourse();
+    for (const s of base.units.flatMap((u) => u.skills)) s.grammarTip = "plain ascii tip";
+    const c = JSON.parse(JSON.stringify(base).replace(/[čćđšž]/g, "a")) as Loose;
+    const diacriticErrors = (course: Loose) =>
+      validateCourse(course).issues.filter((i) => i.level === "error" && /Diacritic|Digraph/.test(i.message));
+    expect(diacriticErrors(c)).toHaveLength(8);
+
+    c.units[0].skills[0].sentences = [sentence("č ć đ š ž dž lj nj", "all of them", ["hvala"])];
+    expect(diacriticErrors(c)).toEqual([]);
+    expect(validateCourse(c).ok).toBe(true);
+  });
+});
+
+describe("audio", () => {
+  const getRoot = useRoot("content-c11-audio-");
+
+  it("C11-AC-5: a dry run records each sentence once per voice, stamps its audioHash and gives instructions no entry", async () => {
+    const root = getRoot();
+    const course = makePoolCourse();
+    await writeSkillFiles(root, course);
+    await writeJson(path.join(root, "generated", "blueprint.json"), blueprintOf(course));
+    const instructions = makeInstructions();
+    await writeJson(path.join(root, "generated", "instructions.json"), instructions);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const voices = ["bs-BA-VesnaNeural", "bs-BA-GoranNeural"];
+    const { synthesizeAudio, contentHash } = await import("../src/synthesize-audio.js");
+    const result = await synthesizeAudio({ voices });
+    expect(result.dryRun).toBe(true);
+
+    const entries = Object.entries(result.manifest);
+    const sentences = course.units.flatMap((u: Loose) => u.skills.flatMap((s: Loose) => s.sentences));
+    expect(sentences).toHaveLength(4);
+    for (const s of sentences) {
+      const mine = entries.filter(([, e]) => e.text === s.bs);
+      expect(mine.map(([, e]) => e.voice).sort(), s.bs).toEqual([...voices].sort());
+      for (const v of voices) expect(result.manifest[contentHash(s.bs, v)]?.text).toBe(s.bs);
+    }
+    const texts = new Set(entries.map(([, e]) => e.text));
+    for (const k of KEYS) {
+      expect(texts.has(instructions.items[k].bs)).toBe(false);
+      expect(texts.has(instructions.items[k].en)).toBe(false);
+    }
+    const onDisk = JSON.parse(await readFile(path.join(root, "audio-out", "manifest.json"), "utf-8"));
+    expect(onDisk).toEqual(result.manifest);
+
+    const readSk = async (id: string): Promise<Loose> =>
+      JSON.parse(await readFile(path.join(root, "generated", "skills", `${id}.json`), "utf-8"));
+    const s1 = await readSk("a1-u1-s1");
+    expect(s1.sentences).toHaveLength(2);
+    expect(s1.sentences[0].audioHash).toBe(contentHash("Hvala lijepa.", voices[0]!));
+    expect(s1.sentences[1].audioHash).toBe(contentHash("Molim te, hvala.", voices[0]!));
+    expect((await readSk("a1-u1-s2")).sentences[0].audioHash).toBe(contentHash("Kuća je velika.", voices[0]!));
+    expect((await readSk("a1-u2-s1")).sentences[0].audioHash).toBe(contentHash("Voda je hladna.", voices[0]!));
+    // The vocab stamps are unchanged in kind.
+    expect(s1.vocab[0].audioHash).toBe(contentHash("hvala", voices[0]!));
+  });
+});
+
+describe("review export", () => {
+  const getRoot = useRoot("content-c11-export-");
+
+  const readCsv = async (dir: string, unit: string) => parseCsv(await readFile(path.join(dir, `${unit}.csv`), "utf-8"));
+
+  it("C11-AC-6: a unit's .md and .csv have a row per sentence after its vocab rows, and the first unit's files the seven instruction rows", async () => {
+    const root = getRoot();
+    const course = makePoolCourse();
+    course.instructions = makeInstructions();
+    await mkdir(path.join(root, "generated"), { recursive: true });
+    await writeJson(path.join(root, "generated", "course.json"), course);
+
+    const { exportReview } = await import("../src/export-review.js");
+    const { REVIEW_EXPORT_DIR } = await import("../src/paths.js");
+    await exportReview();
+
+    const rows1 = (await readCsv(REVIEW_EXPORT_DIR, "a1-u1")).slice(1);
+    const rows2 = (await readCsv(REVIEW_EXPORT_DIR, "a1-u2")).slice(1);
+    const md1 = await readFile(path.join(REVIEW_EXPORT_DIR, "a1-u1.md"), "utf-8");
+    const md2 = await readFile(path.join(REVIEW_EXPORT_DIR, "a1-u2.md"), "utf-8");
+    const ids = (rows: string[][]) => rows.map((r) => r[0]!);
+
+    const checkSkill = (rows: string[][], md: string, skill: Loose) => {
+      const mine = rows.filter((r) => r[0]!.startsWith(`${skill.id}-`));
+      const lastVocab = Math.max(...mine.map((r, i) => (r[0]!.includes("-vocab-") ? i : -1)));
+      skill.sentences.forEach((s: Loose, i: number) => {
+        const id = `${skill.id}-sentence-${i + 1}`;
+        const at = mine.findIndex((r) => r[0] === id);
+        expect(at, id).toBeGreaterThan(lastVocab);
+        expect(mine[at]!.slice(0, 4)).toEqual([id, s.bs, s.en, `sentence · words: ${s.words.join(", ")}`]);
+        expect(mine[at]![4]).toBe("");
+        expect(md).toContain(`| ${id} | ${s.bs} | ${s.en} | sentence · words: ${s.words.join(", ")} | |`);
+      });
+      // The sentence rows keep their order, and the skill's rows are one block.
+      const sentenceIds = ids(mine).filter((id) => id.includes("-sentence-"));
+      expect(sentenceIds).toEqual(skill.sentences.map((_: Loose, i: number) => `${skill.id}-sentence-${i + 1}`));
+    };
+    checkSkill(rows1, md1, course.units[0].skills[0]);
+    checkSkill(rows1, md1, course.units[0].skills[1]);
+    checkSkill(rows2, md2, course.units[1].skills[0]);
+    // Skills stay in order: s1's rows all before s2's.
+    const lastS1 = Math.max(...ids(rows1).map((id, i) => (id.startsWith("a1-u1-s1-") ? i : -1)));
+    const firstS2 = ids(rows1).findIndex((id) => id.startsWith("a1-u1-s2-"));
+    expect(lastS1).toBeLessThan(firstS2);
+
+    // The first unit: seven instruction rows, last, in INSTRUCTION_KEYS order.
+    const tail = rows1.slice(-7);
+    expect(tail.map((r) => r.slice(0, 4))).toEqual(
+      KEYS.map((k) => [`instruction-${k}`, `uputa-${k}-zz`, `instruction ${k} zz`, `instruction · ${k}`]),
+    );
+    expect(ids(rows1).filter((id) => id.startsWith("instruction-"))).toHaveLength(7);
+    for (const k of KEYS) {
+      expect(md1).toContain(`| instruction-${k} | uputa-${k}-zz | instruction ${k} zz | instruction · ${k} | |`);
+    }
+    expect(md1.indexOf("| instruction-translate |")).toBeGreaterThan(md1.indexOf("| a1-u1-s2-sentence-1 |"));
+    // The second unit: none.
+    expect(ids(rows2).some((id) => id.startsWith("instruction-"))).toBe(false);
+    expect(md2).not.toContain("instruction-");
+  });
+
+  it("C11-AC-6: a course without sentences or instructions exports the rows buildReviewRows gives for it on main", async () => {
+    const root = getRoot();
+    const course = makeCourse();
+    await mkdir(path.join(root, "generated"), { recursive: true });
+    await writeJson(path.join(root, "generated", "course.json"), course);
+
+    const mod: Loose = await import("../src/schema.js");
+    expect(mod.INSTRUCTION_KEYS).toHaveLength(7);
+
+    const skillRows = (s: string, w1: string, w2: string) => [
+      { id: `${s}-vocab-1`, bs: w1, en: `en-${w1}`, notes: 'vocab · skill "Naslov" (Title)' },
+      { id: `${s}-vocab-2`, bs: w2, en: `en-${w2}`, notes: 'vocab · skill "Naslov" (Title)' },
+      { id: `${s}-l1-e3-pair-1`, bs: w1, en: `en-${w1}`, notes: 'match_pairs · lesson "Lekcija"' },
+      { id: `${s}-l1-e3-pair-2`, bs: w2, en: `en-${w2}`, notes: 'match_pairs · lesson "Lekcija"' },
+      { id: `${s}-l1-e4-target`, bs: w1, en: "hello", notes: 'listen_choose target phrase · lesson "Lekcija"' },
+      {
+        id: `${s}-l1-e5-target`,
+        bs: "dobar dan",
+        en: "",
+        notes: 'speak target phrase (no direct gloss) · lesson "Lekcija"',
+      },
+    ];
+    const expected1 = [...skillRows("a1-u1-s1", "hvala", "molim"), ...skillRows("a1-u1-s2", "kuća", "grad")];
+    const expected2 = skillRows("a1-u2-s1", "voda", "kruh");
+
+    const { buildReviewRows, exportReview } = await import("../src/export-review.js");
+    expect(buildReviewRows(course.units[0]!)).toEqual(expected1);
+    expect(buildReviewRows(course.units[1]!)).toEqual(expected2);
+
+    const { REVIEW_EXPORT_DIR } = await import("../src/paths.js");
+    await exportReview();
+    const asRows = (rows: string[][]) => rows.slice(1).map((r) => ({ id: r[0], bs: r[1], en: r[2], notes: r[3] }));
+    expect(asRows(await readCsv(REVIEW_EXPORT_DIR, "a1-u1"))).toEqual(expected1);
+    expect(asRows(await readCsv(REVIEW_EXPORT_DIR, "a1-u2"))).toEqual(expected2);
+    const md1 = await readFile(path.join(REVIEW_EXPORT_DIR, "a1-u1.md"), "utf-8");
+    for (const r of expected1) expect(md1).toContain(`| ${r.id} | ${r.bs} | ${r.en} | ${r.notes} | |`);
+    expect(md1).not.toContain("-sentence-");
+    expect(md1).not.toContain("instruction-");
+  });
+});
+
+describe("apply review", () => {
+  const getRoot = useRoot("content-c11-apply-");
+
+  async function setup(csvRows: string[][], withInstructions: boolean): Promise<Loose> {
+    const root = getRoot();
+    const course = makePoolCourse();
+    await writeSkillFiles(root, course);
+    await writeJson(path.join(root, "generated", "blueprint.json"), blueprintOf(course));
+    if (withInstructions) await writeJson(path.join(root, "generated", "instructions.json"), makeInstructions());
+    await mkdir(path.join(root, "review-export"), { recursive: true });
+    const header = ["id", "bosnian", "english", "notes", "correction"];
+    const text = `${[header, ...csvRows].map(toCsvRow).join("\n")}\n`;
+    await writeFile(path.join(root, "review-export", "a1-u1.csv"), text, "utf-8");
+    return course;
+  }
+
+  const readJson = async (...p: string[]): Promise<Loose> =>
+    JSON.parse(await readFile(path.join(getRoot(), ...p), "utf-8"));
+
+  const corrections = [
+    ["a1-u1-s1-sentence-1", "Hvala lijepa.", "Thank you very much.", "sentence · words: hvala", "Hvala puno."],
+    ["a1-u1-s1-sentence-2", "Molim te, hvala.", "Please, thanks.", "sentence · words: molim, hvala", "words: hvala,  molim ,hvala"],
+    ["a1-u1-s2-sentence-1", "Kuća je velika.", "The house is big.", "sentence · words: kuća", "en: The home is large."],
+    ["instruction-build", "uputa-build-zz", "instruction build zz", "instruction · build", "en: Put it together"],
+  ];
+
+  it("C11-AC-7: corrections to a sentence's Bosnian, words and English and an instruction's English are applied and reassembled", async () => {
+    await setup(corrections, true);
+    const { applyReview } = await import("../src/apply-review.js");
+    const result = await applyReview("a1-u1");
+    expect(result.applied).toBe(4);
+
+    const s1 = await readJson("generated", "skills", "a1-u1-s1.json");
+    expect(s1.sentences[0]).toEqual({ bs: "Hvala puno.", en: "Thank you very much.", words: ["hvala"] });
+    expect(s1.sentences[1].words).toEqual(["hvala", "molim", "hvala"]);
+    expect(s1.sentences[1].bs).toBe("Molim te, hvala.");
+    const s2 = await readJson("generated", "skills", "a1-u1-s2.json");
+    expect(s2.sentences[0].en).toBe("The home is large.");
+    expect(s2.sentences[0].bs).toBe("Kuća je velika.");
+
+    const instr = await readJson("generated", "instructions.json");
+    const expected = makeInstructions("reviewed");
+    expected.items.build.en = "Put it together";
+    expect(instr).toEqual(expected);
+
+    const course = await readJson("generated", "course.json");
+    expect(course.units[0].skills[0].sentences[0].bs).toBe("Hvala puno.");
+    expect(course.units[0].skills[0].sentences[1].words).toEqual(["hvala", "molim", "hvala"]);
+    expect(course.units[0].skills[1].sentences[0].en).toBe("The home is large.");
+    expect(course.instructions).toEqual(expected);
+    expect(course.instructions.reviewStatus).toBe("reviewed");
+  });
+
+  it("C11-AC-7: words: replaces the words with the comma-separated texts after the prefix, each trimmed", async () => {
+    await setup(
+      [["a1-u1-s1-sentence-1", "Hvala lijepa.", "Thank you very much.", "", "words: kafa, mlijeko"]],
+      true,
+    );
+    const { applyReview } = await import("../src/apply-review.js");
+    await applyReview("a1-u1");
+    const s1 = await readJson("generated", "skills", "a1-u1-s1.json");
+    expect(s1.sentences[0].words).toEqual(["kafa", "mlijeko"]);
+    expect(s1.sentences[0].bs).toBe("Hvala lijepa.");
+  });
+
+  it("C11-AC-7: applying the second unit's export leaves instructions.json unchanged", async () => {
+    const root = getRoot();
+    await setup(corrections, true);
+    const { applyReview } = await import("../src/apply-review.js");
+    await applyReview("a1-u1");
+    const after = await readFile(path.join(root, "generated", "instructions.json"), "utf-8");
+    expect(JSON.parse(after).reviewStatus).toBe("reviewed");
+
+    // A fresh file, unreviewed, then the second unit's export.
+    await writeJson(path.join(root, "generated", "instructions.json"), makeInstructions());
+    const before = await readFile(path.join(root, "generated", "instructions.json"), "utf-8");
+    const header = ["id", "bosnian", "english", "notes", "correction"];
+    const rows = [["a1-u2-s1-sentence-1", "Voda je hladna.", "The water is cold.", "", "Voda je topla."]];
+    await writeFile(
+      path.join(root, "review-export", "a1-u2.csv"),
+      `${[header, ...rows].map(toCsvRow).join("\n")}\n`,
+      "utf-8",
+    );
+    await applyReview("a1-u2");
+
+    expect(await readFile(path.join(root, "generated", "instructions.json"), "utf-8")).toBe(before);
+    expect((await readJson("generated", "skills", "a1-u2-s1.json")).sentences[0].bs).toBe("Voda je topla.");
+    expect((await readJson("generated", "course.json")).instructions.reviewStatus).toBe("unreviewed");
+  });
+
+  it("C11-AC-7: without instructions.json an instruction row with a correction is skipped and no file is created", async () => {
+    const root = getRoot();
+    await setup(
+      [
+        ["a1-u1-s1-sentence-1", "Hvala lijepa.", "Thank you very much.", "", "Hvala puno."],
+        ["instruction-build", "uputa-build-zz", "instruction build zz", "instruction · build", "en: Put it together"],
+      ],
+      false,
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { applyReview } = await import("../src/apply-review.js");
+    const result = await applyReview("a1-u1");
+
+    expect(result.applied).toBe(1);
+    expect((await readJson("generated", "skills", "a1-u1-s1.json")).sentences[0].bs).toBe("Hvala puno.");
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("instruction-build"))).toBe(true);
+    expect(existsSync(path.join(root, "generated", "instructions.json"))).toBe(false);
+    expect("instructions" in (await readJson("generated", "course.json"))).toBe(false);
+  });
+
+  it("C11-AC-7: buildReviewRows(unit) without its second parameter gives no instruction row", async () => {
+    const { buildReviewRows } = await import("../src/export-review.js");
+    const course = makePoolCourse();
+    const unit = course.units[0];
+    const withInstr = (buildReviewRows as Loose)(unit, makeInstructions()) as Array<{ id: string }>;
+    expect(withInstr.filter((r) => r.id.startsWith("instruction-"))).toHaveLength(7);
+    expect(withInstr.some((r) => r.id === "a1-u1-s1-sentence-1")).toBe(true);
+
+    const without = buildReviewRows(unit) as Array<{ id: string }>;
+    expect(without.some((r) => r.id.startsWith("instruction-"))).toBe(false);
+    expect(without.length).toBe(withInstr.length - 7);
+  });
+});
