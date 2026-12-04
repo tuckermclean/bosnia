@@ -51,11 +51,11 @@ they've that's what's who's where's how's there's here's let's
 hello hi hey yes yeah please thank thanks sorry welcome bye goodbye good great
 nice well okay morning evening night today tomorrow yesterday now here
 there then always never sometimes often soon later
-try say said speak speaking talk tell ask answer repeat listen hear
+try say speak speaking talk tell ask answer repeat listen hear
 read write learn learning practice practise lesson word words sentence
 sentences question questions mean means meaning translate translation
 english language name names call called your
-want need know think like love help give take make going come get got see
+want need know think help give make going come get got see
 look find use used say show begin finish
 please correct wrong right understand understood sure maybe
 two three four five six seven eight nine first second third
@@ -81,8 +81,13 @@ _HEADING_RE = re.compile(r"^[ \t]*#+[ \t]*", re.MULTILINE)
 _EMPHASIS_RE = re.compile(r"\*+|__+|(?<!\w)_|_(?!\w)|`+")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"(?<=[^\W_])[ \t]+(?=[.,!?;:…])")
 # A sentence end: end punctuation followed by whitespace, or a newline.
-_BOUNDARY_RE = re.compile(r"[.!?…]+(?=\s)|(?=\n)")
-_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?…])\s+")
+# Closing quotes, emphasis and backticks stay with the sentence they close.
+_CLOSERS = "\"'”’“»«*_`"
+_QUOTES = "\"'”’“„»«"
+_BOUNDARY_RE = re.compile(r"[.!?…]+[" + _CLOSERS + r"]*(?=\s)|(?=\n)")
+_SENTENCE_END_RE = re.compile(r"[.!?…]+[" + _CLOSERS + r"]*(?=\s)")
+# A marker opener cut off at the very end of a reply.
+_PARTIAL_OPEN_RE = re.compile(r"\[\[[ \t]*(?:e(?:n[ \t]*)?)?\Z", re.IGNORECASE)
 _LINE_NUMBER_RE = re.compile(r"\n[ \t]*\d+\Z")
 _SPACE_RE = re.compile(r"\s")
 # Stands for a removed hint until the line-start marks are decided, so that a
@@ -110,6 +115,17 @@ def _is_english(sentence: str) -> bool:
         return False
     english = sum(1 for w in words if w in ENGLISH_WORDS)
     return english >= 2 and english * 2 >= len(words)
+
+
+def _split_sentences(line: str) -> list:
+    """Split at end punctuation (and its closers) followed by whitespace."""
+    parts = []
+    start = 0
+    for m in _SENTENCE_END_RE.finditer(line):
+        parts.append(line[start:m.end()])
+        start = m.end()
+    parts.append(line[start:])
+    return parts
 
 
 def _cuts(text: str, lead: str) -> list:
@@ -207,6 +223,7 @@ class ReplyCleaner:
         text = _HINT_RE.sub(take, segment)
         if final:
             text = _UNCLOSED_HINT_RE.sub(take, text)
+            text = _PARTIAL_OPEN_RE.sub("", text)
         # 2. markdown
         text = lead + text
         text = _LIST_RE.sub("", text)
@@ -223,15 +240,17 @@ class ReplyCleaner:
         # 4. sentences: repeats and English
         kept = []
         for line in text.split("\n"):
-            for sentence in _SENTENCE_SPLIT_RE.split(line):
+            for sentence in _split_sentences(line):
                 sentence = " ".join(sentence.split())
                 if not sentence:
                     continue
                 key = _key(sentence)
-                if key and key == self._prev_sentence:
+                # A quoted sentence is not a repeat of the bare one.
+                same = key + "".join(ch for ch in sentence if ch in _QUOTES)
+                if key and same == self._prev_sentence:
                     continue
                 if key:
-                    self._prev_sentence = key
+                    self._prev_sentence = same
                 if _is_english(sentence):
                     self.dropped_english.append(sentence)
                     continue
