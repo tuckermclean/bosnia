@@ -45,7 +45,7 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      {!coursesQuery.isLoading && hintsSetting.applies && (
+      {coursesQuery.data !== undefined && hintsSetting.ready && hintsSetting.applies && (
         <Card style={styles.hintsCard} padded>
           <View style={styles.hintsRow}>
             <Text style={styles.hintsLabel}>English hints</Text>
