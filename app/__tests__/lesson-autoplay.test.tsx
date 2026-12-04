@@ -279,6 +279,38 @@ describe('Profile', () => {
     await c.waitFor(() => expect(checked()).toBe(false));
     expect(switchEl().props['aria-checked']).toBe(false);
   });
+
+  it('the autoplay switch is itself the pressable: it carries its own press handlers and no ancestor in its row handles presses for it (A19-AC-1)', async () => {
+    mockStore.set(ACCESS_KEY, 'access');
+    mockStore.set(REFRESH_KEY, 'refresh');
+    const c = load();
+    await c.render(profileEl(c));
+    await rntl.waitFor(() => expect(checked()).toBe(true));
+
+    // One element carries the role, the press handlers (a TalkBack click targets it) and the label.
+    const el = switchEl();
+    expect(typeof el.props.onClick).toBe('function');
+    expect(typeof el.props.onResponderRelease).toBe('function');
+
+    // No host ancestor, up to the Card that holds the row, handles presses on its behalf
+    // (a click on the child is ignored by a pressable parent; a web parent is a second Tab stop).
+    const handlers = (e: any) =>
+      ['onClick', 'onResponderRelease', 'onResponderGrant', 'onStartShouldSetResponder'].filter(
+        (k) => typeof e.props?.[k] === 'function',
+      );
+    const nested: string[] = [];
+    for (let a = el.parent; a && a.parent; a = a.parent) {
+      // Stop at the first ancestor that also holds the other settings: the row's siblings.
+      if (rntl.within(a).queryAllByText('Lesson voice').length > 0) break;
+      const hs = handlers(a);
+      if (hs.length > 0) nested.push(`${String(a.type)}:${hs.join(',')}`);
+    }
+    expect(nested).toEqual([]);
+
+    // Pressing it still toggles the setting.
+    await c.fireEvent.press(el);
+    await c.waitFor(() => expect(checked()).toBe(false));
+  });
 });
 
 describe('Autoplay on open', () => {
