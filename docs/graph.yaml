@@ -161,7 +161,7 @@ nodes:
     name: lessons-progress
     deps: [B03, B04, B05]
     track: done
-    status: imported
+    status: pinned
     owns: ["backend/src/services/progression.ts", "backend/src/routes/courses.ts", "backend/src/routes/progress.ts", "backend/test/progress.test.ts"]
     summary: "The skill tree and lesson routes with server-side unlocks, and progress: xp, hearts and their regeneration, streaks, crowns and the next-skill unlock."
   - id: B08
