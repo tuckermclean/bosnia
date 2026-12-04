@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A11, R02, D06 | B19, B25, C09, D08, D09, D10, V11, V13 | M |
+| now | A11, R02, D06 | B19, B25, C09, D08, D09, D10, D11, D13, V11, V13 | M |
 
 **Owns:** `compose/`, `backend/test/compose-stack.test.ts`
 **Resolves:** #55

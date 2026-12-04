@@ -119,6 +119,13 @@ nothing is known red.
   "Adaptive sessions" below plans a reviewed pool per skill and sessions assembled on the server with review of
   older words (issue #103, OD10, settled): B26, C11, C12, B27 to B32, A22 and A23; the switch to sessions by
   default waits for every skill's sentence pool.
+- The compose stack builds the backend and voice-agent images on the host although `Release` publishes them;
+  the published images are linux/amd64 only; and Caddy always gets its own certificate and redirects to HTTPS,
+  which loops behind a tunnel that terminates TLS, where every client would also share one auth rate-limit count.
+  D11 has the stack run the published images by default with a local-build override that the `Images` job
+  always uses; D12 publishes and PR-builds both images for linux/amd64 and linux/arm64; D13 adds
+  `BEHIND_PROXY=on`, plain HTTP for `DOMAIN` that keys clients by `CF-Connecting-IP`, and a Cloudflare Quick
+  Tunnel walkthrough.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
