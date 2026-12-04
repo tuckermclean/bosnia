@@ -396,7 +396,7 @@ nodes:
     name: voice-package
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/README.md", "voice-agent/requirements.txt"]
     summary: "The voice-agent package's README (pipeline, call flow, env vars, run, probe, test, known limitations) and its pinned LiveKit Agents 1.6.4 dependency set with httpx."
   - id: V02
@@ -410,7 +410,7 @@ nodes:
     name: agent-config
     deps: []
     track: done
-    status: imported
+    status: pinned
     owns: ["voice-agent/config.py"]
     summary: "load_config: the worker's settings from the environment, validated lazily, requiring only the selected providers' keys and raising ConfigError that names a missing variable."
   - id: V04
