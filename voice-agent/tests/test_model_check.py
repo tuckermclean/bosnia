@@ -9,6 +9,7 @@ its own instead of the whole module failing to load.
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import logging
@@ -281,6 +282,83 @@ class Fetch(unittest.TestCase):
             root.setLevel(old_level)
         for rec in handler.records:
             self.assertNotIn(KEY, rec.getMessage())
+
+
+class _ReadRaises(FakeResponse):
+    def __init__(self, exc):
+        super().__init__(b"")
+        self.exc = exc
+
+    def read(self, *a):
+        raise self.exc
+
+
+class _UrlopenReadRaises:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __call__(self, req, *a, **kw):
+        return _ReadRaises(self.exc)
+
+
+class FetchSurvives(unittest.TestCase):
+    """V11-AC-6: no error from the fetch may escape as anything but ModelList*."""
+
+    def _logged(self, call, accepted):
+        mc = _mc()
+        handler = _Capture()
+        root = logging.getLogger()
+        old_level = root.level
+        root.addHandler(handler)
+        root.setLevel(logging.DEBUG)
+        try:
+            with self.assertRaises(tuple(getattr(mc, n) for n in accepted)) as cm:
+                call(mc)
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(old_level)
+        self.assertNotIn(KEY, str(cm.exception))
+        for rec in handler.records:
+            self.assertNotIn(KEY, rec.getMessage())
+
+    def _urlopen_raises(self, exc, accepted=("ModelListUnavailable",)):
+        def call(mc):
+            with patch("urllib.request.urlopen", FakeUrlopen(exc=exc)):
+                mc.fetch_model_ids("groq", KEY)
+
+        self._logged(call, accepted)
+
+    def test_v11_ac_6_incomplete_read_from_urlopen_unavailable(self):
+        self._urlopen_raises(http.client.IncompleteRead(b""))
+
+    def test_v11_ac_6_bad_status_line_unavailable(self):
+        self._urlopen_raises(http.client.BadStatusLine("garbage"))
+
+    def test_v11_ac_6_incomplete_read_from_body_unavailable(self):
+        def call(mc):
+            fake = _UrlopenReadRaises(http.client.IncompleteRead(b'{"data":'))
+            with patch("urllib.request.urlopen", fake):
+                mc.fetch_model_ids("groq", KEY)
+
+        self._logged(call, ("ModelListUnavailable",))
+
+    def test_v11_ac_6_invalid_header_value_error_no_key_leak(self):
+        self._urlopen_raises(
+            ValueError(f"Invalid header value b'Bearer {KEY}\\n'"),
+            ("ModelListRejected", "ModelListUnavailable"),
+        )
+
+    def test_v11_ac_6_key_with_newline_real_urlopen_no_connection(self):
+        def boom(*a, **kw):
+            raise AssertionError("a connection was attempted")
+
+        def call(mc):
+            with patch("http.client.HTTPConnection.connect", boom), patch(
+                "http.client.HTTPSConnection.connect", boom
+            ), patch("socket.create_connection", boom):
+                mc.fetch_model_ids("groq", KEY + "\n")
+
+        self._logged(call, ("ModelListRejected", "ModelListUnavailable"))
 
 
 class Subcommands(unittest.TestCase):
