@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProfileScreen from '../../../../app/(tabs)/profile';
 import { useAuthStore } from '@/state/authStore';
 import { clearTokens } from '@/api/tokenStorage';
@@ -9,6 +10,10 @@ import { clearTokens } from '@/api/tokenStorage';
 
 jest.mock('@/hooks/useProgress', () => ({
   useProgress: () => ({ isLoading: false, data: { stats: { xp: 10, streak: 2, hearts: 4 } } }),
+}));
+
+jest.mock('@/hooks/useCourses', () => ({
+  useCourses: jest.fn(() => ({ isLoading: false, isError: false, data: [] })),
 }));
 
 jest.mock('@/api/tokenStorage', () => ({
@@ -22,7 +27,12 @@ describe('Profile (pinned A07)', () => {
       status: 'authenticated',
       user: { id: 'u1', email: 'a@b.test' } as never,
     });
-    await render(<ProfileScreen />);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await render(
+      <QueryClientProvider client={client}>
+        <ProfileScreen />
+      </QueryClientProvider>,
+    );
 
     await fireEvent.press(screen.getByText('Log out'));
 

@@ -56,6 +56,10 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ back: jest.fn(), replace: jest.fn(), push: jest.fn() }),
 }));
 
+jest.mock('@/hooks/useCourses', () => ({
+  useCourses: jest.fn(() => ({ isLoading: false, isError: false, data: [] })),
+}));
+
 jest.mock('@/hooks/useLesson', () => ({
   useLesson: () => ({ isLoading: false, isError: false, data: { exercises: mockExercises } }),
 }));
@@ -87,6 +91,7 @@ function load() {
     Speak: require('../src/features/lesson/exercises/Speak').Speak,
     LessonRunnerScreen: require('../src/features/lesson/LessonRunnerScreen').LessonRunnerScreen,
     ProfileScreen: require('../app/(tabs)/profile').default,
+    rq: require('@tanstack/react-query'),
     // Not yet written: required on demand so a missing module fails one case.
     lessonVoiceStore: () => require('../src/state/lessonVoiceStore').useLessonVoiceStore,
     authStore: () => require('../src/state/authStore').useAuthStore,
@@ -173,6 +178,57 @@ describe('lesson voice', () => {
     expect(rntl.screen.getByTestId('play-reference')).toBeTruthy();
     expect(errorSpy).not.toHaveBeenCalled();
   });
+
+  it('Lesson, Alternate: an exercise without reference audio takes no slot; audio exercises play female, male, female (A18-AC-2)', async () => {
+    const { h, render, fireEvent, waitFor, LessonRunnerScreen } = load();
+    mockExercises = [
+      listen('n1', { audio: bothVoices('n1') }),
+      listen('n2', {}),
+      listen('n3', { audio: bothVoices('n3') }),
+      listen('n4', { audio: bothVoices('n4') }),
+    ];
+    save('alternate');
+
+    await render(h(LessonRunnerScreen, { lessonId: 'lv-lesson' }));
+    await waitFor(() => expect(lastSource()).toBe(url('n1-f')));
+
+    const advance = async () => {
+      await fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+      await fireEvent.press(rntl.screen.getByText('Check'));
+      await fireEvent.press(rntl.screen.getByText('Continue'));
+    };
+
+    await advance();
+    // n2 has no reference audio: it takes no slot.
+    await waitFor(() => expect(rntl.screen.getByText('Prompt n2')).toBeTruthy());
+    mockSources.length = 0;
+    await advance();
+    await waitFor(() => expect(lastSource()).toBe(url('n3-m')));
+
+    mockSources.length = 0;
+    await advance();
+    await waitFor(() => expect(lastSource()).toBe(url('n4-f')));
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(SETTINGS)(
+    'Empty audio list: audio [] with an audioUrl is treated as absent and plays the audioUrl under %s (A18-AC-4)',
+    async (setting) => {
+      const { h, render, waitFor, ListenChoose, Speak } = load();
+      save(setting);
+
+      const a = await render(h(ListenChoose, { exercise: listen('ea1', { audio: [], audioUrl: url('ea') }), onComplete: jest.fn() }));
+      await waitFor(() => expect(lastSource()).toBe(url('ea')));
+      expect(mockSources.every((s) => s === url('ea'))).toBe(true);
+      await a.unmount();
+
+      mockSources.length = 0;
+      await render(h(Speak, { exercise: speak('ea2', { audio: [], audioUrl: url('ea') }), onComplete: jest.fn() }));
+      await waitFor(() => expect(lastSource()).toBe(url('ea')));
+      expect(mockSources.every((s) => s === url('ea'))).toBe(true);
+      expect(errorSpy).not.toHaveBeenCalled();
+    }
+  );
 
   it.each(['female', 'male'] as const)(
     'Fixed voices: with %s every audio exercise plays that voice, in ListenChoose and Speak (A18-AC-3)',
@@ -288,7 +344,7 @@ describe('lesson voice', () => {
       screen.getByRole('radio', { name }).props.accessibilityState?.selected === true;
 
     const first = load();
-    await first.render(first.h(first.ProfileScreen));
+    await first.render(first.h(first.rq.QueryClientProvider, { client: new first.rq.QueryClient({ defaultOptions: { queries: { retry: false } } }) }, first.h(first.ProfileScreen)));
     expect(rntl.screen.getByText('Settings')).toBeTruthy();
     expect(rntl.screen.getByText('Lesson voice')).toBeTruthy();
     await first.waitFor(() => expect(selected(rntl.screen, 'Alternate')).toBe(true));
@@ -309,7 +365,7 @@ describe('lesson voice', () => {
     // A fresh store loaded from the saved value holds it again.
     secure.getItemAsync.mockClear();
     const second = load();
-    await second.render(second.h(second.ProfileScreen));
+    await second.render(second.h(second.rq.QueryClientProvider, { client: new second.rq.QueryClient({ defaultOptions: { queries: { retry: false } } }) }, second.h(second.ProfileScreen)));
     await second.waitFor(() => expect(selected(rntl.screen, 'Male voice')).toBe(true));
     expect(second.lessonVoiceStore().getState().voice).toBe('male');
     await rntl.screen.unmount();
@@ -318,8 +374,8 @@ describe('lesson voice', () => {
     mockStore.set(SETTING_KEY, 'soprano');
     secure.getItemAsync.mockClear();
     const third = load();
-    await third.render(third.h(third.ProfileScreen));
-    await third.waitFor(() => expect(secure.getItemAsync).toHaveBeenCalledWith(SETTING_KEY));
+    await third.render(third.h(third.rq.QueryClientProvider, { client: new third.rq.QueryClient({ defaultOptions: { queries: { retry: false } } }) }, third.h(third.ProfileScreen)));
+    await third.waitFor(() => expect(require('expo-secure-store').getItemAsync).toHaveBeenCalledWith(SETTING_KEY));
     await third.waitFor(() => expect(selected(rntl.screen, 'Alternate')).toBe(true));
     expect(third.lessonVoiceStore().getState().voice).toBe('alternate');
     expect(errorSpy).not.toHaveBeenCalled();
