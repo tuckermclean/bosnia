@@ -18,6 +18,9 @@ import os
 from dataclasses import dataclass
 
 
+DEFAULT_GROQ_LLM_MODEL = "openai/gpt-oss-120b"
+
+
 class ConfigError(RuntimeError):
     """Raised when required configuration is missing at the point of use.
 
@@ -68,7 +71,7 @@ class VoiceAgentConfig:
     llm_provider: str
 
     # Groq is the default backend for both STT (whisper-large-v3-turbo) and
-    # the LLM (llama-3.3-70b-versatile) -- required only if actually selected.
+    # the LLM (openai/gpt-oss-120b) -- required only if actually selected.
     groq_api_key: str | None
     groq_stt_model: str
     groq_llm_model: str
@@ -141,7 +144,7 @@ def load_config(*, require_livekit: bool = True) -> VoiceAgentConfig:
         llm_provider=llm_provider,
         groq_api_key=groq_api_key,
         groq_stt_model=_env("GROQ_STT_MODEL", "whisper-large-v3-turbo") or "whisper-large-v3-turbo",
-        groq_llm_model=_env("GROQ_LLM_MODEL", "llama-3.3-70b-versatile") or "llama-3.3-70b-versatile",
+        groq_llm_model=_env("GROQ_LLM_MODEL", DEFAULT_GROQ_LLM_MODEL) or DEFAULT_GROQ_LLM_MODEL,
         deepgram_api_key=deepgram_api_key,
         openai_api_key=openai_api_key,
         openai_llm_model=_env("OPENAI_LLM_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini",

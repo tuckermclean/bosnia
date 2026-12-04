@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | C02 | none | S |
+| done | C02 | C11 | S |
 
 **Owns:** `content/src/validate.ts`, `content/test/validate.test.ts`
 

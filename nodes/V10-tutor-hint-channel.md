@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V05, V08, V09 | none | S |
+| now | V05, V08, V09 | V13 | S |
 
 **Owns:** `voice-agent/session_options.py`
 **Resolves:** #82
