@@ -458,3 +458,68 @@ describe("B27 review follow-ups", () => {
     expect(b27ById(rows, "b27-s2-sentence-1").words).toEqual(["b27-s1-vocab-2"]);
   });
 });
+
+describe("B27 review follow-ups 2", () => {
+  it("B27-AC-2 vocab-side normalisation: a vocab bs not in normal form is named by a plain sentence word", async () => {
+    await b27Seed(
+      b27Course({
+        s1Vocab: [{ bs: "Dobar dan!", en: "hello" }],
+        s1Sentences: [{ bs: "x", en: "x", words: ["dobar dan"] }],
+      }),
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-sentence-1").words).toEqual(["b27-s1-vocab-1"]);
+  });
+
+  it("B27-AC-1 instruction order_index follows the fixed key order, not the course's item order", async () => {
+    const course = b27Course({ instructions: true });
+    const inst = (course as unknown as { instructions: { items: Record<string, { bs: string; en: string }> } }).instructions;
+    inst.items = Object.fromEntries([...B27_KEYS].reverse().map((k) => [k, { bs: `bs ${k}`, en: `en ${k}` }]));
+    await b27Seed(course);
+    const rows = await b27Read();
+    B27_KEYS.forEach((k, i) => expect(b27ById(rows, `instruction-${k}`).orderIndex).toBe(i + 1));
+  });
+
+  it("B27-AC-3 without an audioHash: the first entry of each voice by voice id, not every entry", async () => {
+    const manifest: AudioManifest = {
+      v1: b27Entry("v1.mp3", "kuća", B27_VESNA),
+      g1: b27Entry("g1.mp3", "kuća", B27_GORAN),
+      g2: b27Entry("g2.mp3", "kuća", B27_GORAN),
+    };
+    await b27Seed(b27Course({ s1Vocab: [{ bs: "kuća", en: "house" }, { bs: "pas", en: "dog" }] }), manifest, B27_BASE);
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-vocab-1").audio).toEqual([
+      { voice: B27_GORAN, url: `${B27_BASE}/g1.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/v1.mp3` },
+    ]);
+  });
+
+  it("B27-AC-3 dangling audioHash: an audioHash with no manifest entry gets the text's entries, first of each voice", async () => {
+    const manifest: AudioManifest = {
+      v1: b27Entry("v1.mp3", "kuća", B27_VESNA),
+      g1: b27Entry("g1.mp3", "kuća", B27_GORAN),
+      g2: b27Entry("g2.mp3", "kuća", B27_GORAN),
+    };
+    await b27Seed(
+      b27Course({ s1Vocab: [{ bs: "kuća", en: "house", audioHash: "b27-nope" }, { bs: "pas", en: "dog" }] }),
+      manifest,
+      B27_BASE,
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-vocab-1").audio).toEqual([
+      { voice: B27_GORAN, url: `${B27_BASE}/g1.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/v1.mp3` },
+    ]);
+  });
+
+  it("B27-AC-2 first match in its own skill: two vocab items equal after normalisation resolve to the first", async () => {
+    await b27Seed(
+      b27Course({
+        s1Vocab: [{ bs: "Pas", en: "dog" }, { bs: "pas!", en: "dog 2" }],
+        s1Sentences: [{ bs: "x", en: "x", words: ["pas"] }],
+      }),
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-sentence-1").words).toEqual(["b27-s1-vocab-1"]);
+  });
+});
