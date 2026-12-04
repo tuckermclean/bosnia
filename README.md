@@ -78,11 +78,15 @@ production path.
   to GHCR (`ghcr.io/tuckermclean/ljiljan-backend` and `ljiljan-voice-agent`),
   tagged `latest` by default, so only `web` builds on the host. `latest` is the
   newest image from `main`, not your checkout's commit: pin one commit with
-  `IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)` in `compose/.env` (a commit of
-  `main` that `Release` has published). A checkout that is not on `main`, or not
+  `IMAGE_TAG=sha-<7>` in `compose/.env` (the first 7 hex digits of a commit of
+  `main` that `Release` has published); from the repository root,
+  `echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> compose/.env` writes
+  the checked-out commit's tag. A checkout that is not on `main`, or not
   yet published, needs the local build: uncomment
   `COMPOSE_FILE=compose.yaml:compose.build.yaml` in `compose/.env`, after which
-  `docker compose up -d --build` builds both from the checkout. A fork sets
+  `docker compose up -d --build` builds both from the checkout under the same `ghcr.io/...:latest` names, so
+  after turning the override off run `docker compose pull` to go back to the
+  published images. A fork sets
   `IMAGE_OWNER`. The published images are linux/amd64 only until D12.
 - **Configure.** `cp compose/.env.example compose/.env`, then fill it in: the
   Postgres password, the two JWT secrets (`openssl rand -hex 32`; the backend
