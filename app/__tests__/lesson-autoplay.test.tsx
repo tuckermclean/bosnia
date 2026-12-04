@@ -260,6 +260,25 @@ describe('Profile', () => {
     expect(mockStore.get(AUTOPLAY_KEY)).toBe(before.get(AUTOPLAY_KEY));
     expect(checked()).toBe(true);
   });
+
+  it('the autoplay row has no inner switch, even hidden, and exposes its checked state as aria-checked for the web (A19-AC-1)', async () => {
+    mockStore.set(ACCESS_KEY, 'access');
+    mockStore.set(REFRESH_KEY, 'refresh');
+    const c = load();
+    await c.render(profileEl(c));
+    await rntl.waitFor(() => expect(checked()).toBe(true));
+
+    const row = switchEl();
+    // react-native-web ignores the hiding props, so no switch may sit inside the row at all.
+    const inner = rntl.within(row).queryAllByRole('switch', { includeHiddenElements: true });
+    expect(inner.filter((e: any) => e !== row).length).toBe(0);
+
+    // The web build gets its checked state from aria-checked.
+    expect(switchEl().props['aria-checked']).toBe(true);
+    await c.fireEvent.press(switchEl());
+    await c.waitFor(() => expect(checked()).toBe(false));
+    expect(switchEl().props['aria-checked']).toBe(false);
+  });
 });
 
 describe('Autoplay on open', () => {
