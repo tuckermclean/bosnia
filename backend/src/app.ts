@@ -28,6 +28,8 @@ export interface BuildAppOptions {
   authRateLimit?: { max: number; timeWindowMs: number };
   /** Limit on tutor translation per signed-in user; absent: no limit. */
   translateRateLimit?: { max: number; timeWindowMs: number };
+  /** Origins allowed by CORS, compared as strings; an empty list allows none. Absent: any origin. */
+  corsOrigins?: string[];
 }
 
 export interface ServerSettings {
@@ -58,7 +60,7 @@ export function serverOptions(settings: ServerSettings): BuildAppOptions {
 export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({ logger: options.logger ?? false, ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}), logController: new LogController({ disableRequestLogging: true }) });
 
-  app.register(cors, { origin: true });
+  app.register(cors, { origin: options.corsOrigins ?? true });
   app.register(helmet);
   if (options.authRateLimit || options.translateRateLimit) {
     app.register(rateLimit, {

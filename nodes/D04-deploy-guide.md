@@ -37,7 +37,7 @@ none: imported
 
 ## Gate
 
-- **D04-AC-1** — `DEPLOY.md` describes the image build and its tags, GHCR access, the order in which the manifests are applied, the Secret's settings, the seed Job, the schema on boot, the JWT boot guard and how to roll out a new image. *Verify:* unpinned.
+- **D04-AC-1** — `DEPLOY.md` describes the image build and its tags, GHCR access, the order in which the manifests are applied, the Secret's settings, the seed Job, the schema on boot, the JWT boot guard and how to roll out a new image. *Verify:* `backend/test/cors-allowlist.test.ts` ("pin D04-AC-1: DEPLOY.md covers the deployment topics"), pinned by B25.
 - **D04-AC-2** — It tells the operator never to commit the filled-in Secret and to replace `OWNER` in the image references before applying. *Verify:* unpinned.
 
 ## Risks

@@ -137,6 +137,12 @@ kept in each pod's memory, so the Deployment's two replicas allow up to twice
 from outside the private ranges, set `TRUSTED_PROXIES` to its addresses, or
 every learner shares one counter.
 
+`CORS_ORIGINS` (set in the backend's Secret or `env`) lists the origins allowed to
+call the API from a browser. Unset, the backend answers no cross-origin request,
+which suits the native app (it sends no `Origin`) and a web build served from the
+backend's own origin. A web build served from another origin needs that origin
+listed, e.g. `https://bosanski.example`.
+
 ### 3c. Seed the curriculum
 
 The backend image bakes in `content/generated/` (the CEFR curriculum JSON)

@@ -108,7 +108,7 @@ nodes:
     name: env-config
     deps: [B01]
     track: done
-    status: imported
+    status: pinned
     owns: ["backend/src/env.ts"]
     summary: "The backend's settings: best-effort .env loading, the zod-parsed env with keyless defaults, isLocalDb, and the JWT-secret boot guard."
   - id: B03

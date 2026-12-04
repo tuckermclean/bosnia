@@ -30,6 +30,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-bosanski}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in compose/.env}@postgres:5432/${POSTGRES_DB:-bosanski}
       AUTO_SEED: "true"
       AUDIO_BASE_URL: ${AUDIO_BASE_URL:-https://${DOMAIN}/audio}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN}}
     depends_on:
       postgres:
         condition: service_healthy

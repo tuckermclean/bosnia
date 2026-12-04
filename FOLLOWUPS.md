@@ -26,12 +26,6 @@ development.
   session), not just rejected. Add family tracking so token replay is
   treated as a signal of compromise.
 
-- **#15 — CORS allowlist.**
-  `backend/src/app.ts` currently registers `@fastify/cors` with
-  `origin: true` (reflects any request origin). This is fine for
-  mobile-app-only / local dev use but must be restricted to an explicit
-  allowlist before any web deployment.
-
 ## Known MVP limitations
 
 - **Voice tutor is unavailable in Expo Go by design.** `app/src/features/tutor/availability.ts`
