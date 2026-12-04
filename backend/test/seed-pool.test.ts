@@ -523,3 +523,55 @@ describe("B27 review follow-ups 2", () => {
     expect(b27ById(rows, "b27-s1-sentence-1").words).toEqual(["b27-s1-vocab-1"]);
   });
 });
+
+describe("B27 review follow-ups 3", () => {
+  it("B27-AC-3 other voices are matched on the item's bs, not on the audioHash entry's text", async () => {
+    const manifest: AudioManifest = {
+      "b27-goran-old": b27Entry("go.mp3", "kuca", B27_GORAN),
+      "b27-vesna-old": b27Entry("vo.mp3", "kuca", B27_VESNA),
+      "b27-vesna-new": b27Entry("vn.mp3", "kuća", B27_VESNA),
+    };
+    await b27Seed(
+      b27Course({ s1Vocab: [{ bs: "kuća", en: "house", audioHash: "b27-goran-old" }, { bs: "pas", en: "dog" }] }),
+      manifest,
+      B27_BASE,
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-vocab-1").audio).toEqual([
+      { voice: B27_GORAN, url: `${B27_BASE}/go.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/vn.mp3` },
+    ]);
+  });
+
+  it("B27-AC-2 normalisation strips every edge character . , ! ? ; : … \" ' „ “ ” and whitespace", async () => {
+    await b27Seed(
+      b27Course({ s2Sentences: [{ bs: "x", en: "x", words: ['\'…"pas";', ",kuća:", "'mačka'”", " „kuća“ ", "pas…"] }] }),
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s2-sentence-1").words).toEqual([
+      "b27-s1-vocab-2",
+      "b27-s2-vocab-2",
+      "b27-s2-vocab-1",
+    ]);
+  });
+
+  it("B27-AC-3 with an audioHash the other voices follow voice id order, not manifest order", async () => {
+    const alma = "bs-BA-AlmaNeural";
+    const manifest: AudioManifest = {
+      "b27-hash-g": b27Entry("g.mp3", "kuća", B27_GORAN),
+      "b27-v": b27Entry("v.mp3", "kuća", B27_VESNA),
+      "b27-a": b27Entry("a.mp3", "kuća", alma),
+    };
+    await b27Seed(
+      b27Course({ s1Vocab: [{ bs: "kuća", en: "house", audioHash: "b27-hash-g" }, { bs: "pas", en: "dog" }] }),
+      manifest,
+      B27_BASE,
+    );
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s1-vocab-1").audio).toEqual([
+      { voice: B27_GORAN, url: `${B27_BASE}/g.mp3` },
+      { voice: alma, url: `${B27_BASE}/a.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/v.mp3` },
+    ]);
+  });
+});
