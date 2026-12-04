@@ -89,7 +89,7 @@ describe("pin C06: audio synthesis", () => {
 
     const result = await synthesizeAudio({ azureKey: "b18-fake-key", azureRegion: "b18region", fetchImpl });
 
-    const texts = ["zdravo", "hvala", "molim", "Dobro jutro", "Laku noć", "Doviđenja"];
+    const texts = ["zdravo", "hvala", "molim", "Dobro jutro", "Laku noć", "Doviđenja", "Kako se kaže hello?"];
     expect(result.dryRun).toBe(false);
     expect(result.synthesized).toBe(texts.length);
     expect(requests).toHaveLength(texts.length);
@@ -176,7 +176,7 @@ describe("pin C01-AC-5: content/README.md documents the pipeline", () => {
 describe("B18: the manifest records audio file names", () => {
   let tmpDir: string;
   const voice = "bs-BA-VesnaNeural";
-  const texts = ["zdravo", "hvala", "molim", "Dobro jutro", "Laku noć", "Doviđenja"];
+  const texts = ["zdravo", "hvala", "molim", "Dobro jutro", "Laku noć", "Doviđenja", "Kako se kaže hello?"];
 
   beforeEach(async () => {
     tmpDir = await mkdtemp(path.join(os.tmpdir(), "B18-names-"));
@@ -253,7 +253,7 @@ describe("B18: the manifest records audio file names", () => {
 
     expect(requests).toHaveLength(texts.length);
     expect(result.synthesized).toBe(texts.length);
-    expect(result.cached).toBe(0);
+    expect(result.cached).toBe(2);
     const recorded = await readManifest();
     for (const text of texts) {
       const hash = contentHash(text, voice);
@@ -282,9 +282,9 @@ describe("B18: the manifest records audio file names", () => {
     const result = await synthesizeAudio({ ...keyed, fetchImpl });
 
     const bodies = requests.map((r) => String(r.init.body));
-    expect(requests).toHaveLength(3);
-    expect(result.synthesized).toBe(3);
-    expect(result.cached).toBe(3);
+    expect(requests).toHaveLength(4);
+    expect(result.synthesized).toBe(4);
+    expect(result.cached).toBe(5);
     for (const text of ["molim", "Dobro jutro", "Doviđenja"]) {
       expect(bodies.some((b) => b.includes(`>${text}</voice>`)), text).toBe(true);
     }
@@ -322,6 +322,6 @@ describe("B18: the manifest records audio file names", () => {
     for (const text of ["Dobro jutro", "Laku noć", "Doviđenja"]) {
       expect(recorded[h(text)]!.url).toBe(`PLACEHOLDER://${h(text)}.mp3`);
     }
-    expect(result.synthesized).toBe(3);
+    expect(result.synthesized).toBe(4);
   });
 });
