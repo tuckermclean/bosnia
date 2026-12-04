@@ -523,3 +523,9 @@ nodes:
     track: now
     owns: ["backend/test/compose-audio.test.ts"]
     summary: "The compose stack's Caddy serves the synthesized .mp3 files of content/audio-out/ at https://<DOMAIN>/audio/ with an audio content type, the backend's AUDIO_BASE_URL defaults to that address, and the README documents the Docker-only command that synthesizes the audio with the Azure key, rebuilds the backend and reseeds; a backend test checks the files and the Images job fetches a sample file through Caddy."
+  - id: D10
+    name: compose-token-route-variants
+    deps: [D08, D07, D06, R02]
+    track: now
+    owns: ["backend/test/compose-token-routes.test.ts"]
+    summary: "With BASIC_AUTH=on the compose stack's Caddy keeps register, login and refresh behind basic auth for every path that begins with one of them (a trailing slash, a ';', a suffix), not only their exact paths, so the rule no longer rests on the backend router's options; a backend test checks the Caddyfile's patterns against the backend's token routes, and the Images job sends each token route's variants (trailing slash, ';', a doubled slash, uppercase) with only a Bearer token and expects Caddy's 401."
