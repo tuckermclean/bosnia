@@ -554,7 +554,7 @@ nodes:
     name: release
     deps: [D01, B11, V07]
     track: done
-    status: imported
+    status: pinned
     owns: [".github/workflows/release.yml"]
     summary: "The Release workflow: on pushes to main and v* tags, after ci.yml passes, builds and pushes the backend and voice-agent images to GHCR with sha, latest and semver tags."
   - id: D03
