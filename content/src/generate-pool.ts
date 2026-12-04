@@ -67,10 +67,8 @@ function lessonPhrases(skill: Skill): string[] {
   for (const lesson of skill.lessons) {
     for (const ex of lesson.exercises) {
       if (ex.type === "speak") out.add(ex.targetPhrase);
-      else if (ex.type === "listen_choose") {
-        out.add(ex.targetPhrase);
-        out.add(ex.answer);
-      } else if (ex.type === "multiple_choice" && ex.translationDirection === "en->bs") out.add(ex.answer);
+      else if (ex.type === "listen_choose") out.add(ex.targetPhrase);
+      else if (ex.type === "multiple_choice" && ex.translationDirection !== "bs->en") out.add(ex.answer);
       else if (ex.type === "word_bank") out.add(ex.answer);
       else if (ex.type === "match_pairs") for (const p of ex.pairs) out.add(p.bs);
     }
