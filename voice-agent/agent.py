@@ -11,6 +11,10 @@ Pipeline (full-duplex, tuned for a ~0.6-1s reply feel):
          the authentic native Bosnian voice; see build_tts())
       -> audio back to the LiveKit room.
 
+Tutor replies are cleaned for speech (V09): `TutorAgent.tts_node` and the
+transcription output wrapper pass each reply through a `ReplyCleaner`, so the
+voice never reads markdown or English glosses and the captions match it.
+
 Run with (see README.md for full setup):
 
     python agent.py dev      # connect to LiveKit for local development
@@ -26,8 +30,10 @@ configured at all.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+from collections.abc import AsyncGenerator, AsyncIterable
 from typing import Any
 
 from livekit.agents import (
@@ -43,10 +49,13 @@ from livekit.agents import (
 from livekit.agents.llm import LLM as LLMBase
 from livekit.agents.stt import STT as STTBase
 from livekit.agents.tts import TTS as TTSBase
+from livekit.agents.voice import ModelSettings
+from livekit.agents.voice.io import TextOutput
 from livekit.plugins import silero
 
 from config import VoiceAgentConfig, load_config
 from prompts import build_system_prompt
+from speech_text import ReplyCleaner
 from turn_logger import TurnLogger
 
 logger = logging.getLogger("voice-agent")
@@ -159,6 +168,73 @@ def _session_metadata(ctx: JobContext) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _log_dropped(cleaner: ReplyCleaner, logged: int) -> int:
+    """Log the English sentences the cleaner removed since the last call."""
+    for sentence in cleaner.dropped_english[logged:]:
+        logger.info("removed English from tutor reply: %s", sentence)
+    return len(cleaner.dropped_english)
+
+
+class TutorAgent(Agent):
+    """The tutor: speaks each reply through a fresh `ReplyCleaner`."""
+
+    async def tts_node(
+        self, text: AsyncIterable[str], model_settings: ModelSettings
+    ) -> AsyncGenerator[Any, None]:
+        async def cleaned() -> AsyncGenerator[str, None]:
+            cleaner = ReplyCleaner()
+            logged = 0
+            async for chunk in text:
+                out = cleaner.push(chunk)
+                logged = _log_dropped(cleaner, logged)
+                if out:
+                    yield out
+            out = cleaner.flush()
+            _log_dropped(cleaner, logged)
+            if out:
+                yield out
+
+        async for frame in Agent.default.tts_node(self, cleaned(), model_settings):
+            yield frame
+
+
+class CleanedTranscriptionOutput(TextOutput):
+    """Wraps the session's transcription output; cleans each reply's text."""
+
+    def __init__(self, next_in_chain: TextOutput) -> None:
+        super().__init__(label="ReplyCleaner", next_in_chain=next_in_chain)
+        self._cleaner = ReplyCleaner()
+        self._logged = 0
+        self._pending: asyncio.Future[None] | None = None
+
+    async def capture_text(self, text: str) -> None:
+        if self._pending is not None:  # the previous reply's flush finishes first
+            await asyncio.shield(self._pending)
+        out = self._cleaner.push(text)
+        self._logged = _log_dropped(self._cleaner, self._logged)
+        if out and self.next_in_chain:
+            await self.next_in_chain.capture_text(out)
+
+    def flush(self) -> None:
+        # flush() is sync but the remainder needs an awaited capture_text, so
+        # it runs in a task, chained behind any earlier one to keep the order.
+        rest = self._cleaner.flush()
+        _log_dropped(self._cleaner, self._logged)
+        self._cleaner = ReplyCleaner()
+        self._logged = 0
+        nxt, prev = self.next_in_chain, self._pending
+
+        async def finish() -> None:
+            if prev is not None:
+                await asyncio.shield(prev)
+            if nxt is not None:
+                if rest:
+                    await nxt.capture_text(rest)
+                nxt.flush()
+
+        self._pending = asyncio.ensure_future(finish())
+
+
 async def entrypoint(ctx: JobContext) -> None:
     cfg = load_config()
 
@@ -207,7 +283,7 @@ async def entrypoint(ctx: JobContext) -> None:
             return  # skip tool calls / handoffs / empty transcripts
         turn_logger.log_turn(role, text, level=level, scenario=scenario)
 
-    agent = Agent(instructions=build_system_prompt(level, scenario))
+    agent = TutorAgent(instructions=build_system_prompt(level, scenario))
 
     async def _cleanup() -> None:
         await turn_logger.aclose()
@@ -215,6 +291,12 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(_cleanup)
 
     await session.start(agent=agent, room=ctx.room)
+
+    # Room I/O sets the transcription output while the session starts; wrap it
+    # so the captions get the same cleaned text as the voice.
+    original = session.output.transcription
+    if original is not None:
+        session.output.transcription = CleanedTranscriptionOutput(original)
 
 
 if __name__ == "__main__":
