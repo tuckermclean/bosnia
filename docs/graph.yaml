@@ -46,7 +46,7 @@ nodes:
     name: course-schema
     deps: [C01]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/schema.ts", "content/src/paths.ts"]
     summary: "The zod schemas of the blueprint, the course contract the backend ingests and the audio manifest, and the pipeline's data paths under CONTENT_DATA_ROOT or the package folder."
   - id: C03
@@ -67,7 +67,7 @@ nodes:
     name: validation
     deps: [C02]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/validate.ts", "content/test/validate.test.ts"]
     summary: "The course validator: answer, word-bank, target-phrase and diacritics errors, duplicate-vocab warnings, and npm run validate's report and exit code."
   - id: C06
@@ -81,7 +81,7 @@ nodes:
     name: review-tooling
     deps: [C02, C04]
     track: done
-    status: imported
+    status: pinned
     owns: ["content/src/csv.ts", "content/src/export-review.ts", "content/src/apply-review.ts"]
     summary: "The native-speaker review round trip: per-unit Markdown and CSV export, and applying the CSV's corrections with the unit's sign-off to reviewed."
   - id: C08

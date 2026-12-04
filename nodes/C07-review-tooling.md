@@ -41,11 +41,11 @@ none: imported
 
 ## Gate
 
-- **C07-AC-1** — `parseCsv` reads back what `toCsvRow` writes, including fields with quotes, commas and line breaks. *Verify:* unpinned.
-- **C07-AC-2** — `export-review` writes one Markdown and one CSV file per unit of `course.json`, with one row per vocab item, `match_pairs` pair and `listen_choose`/`speak` target, under the ids `<skillId>-vocab-<n>`, `<exerciseId>-pair-<n>` and `<exerciseId>-target`. *Verify:* unpinned.
-- **C07-AC-3** — `apply-review <unitId>` applies each row's correction to the item its id names: a plain value to the Bosnian text, an `en:` value to the English. A row whose id has no `-u<n>-s<n>` part, or names a missing item of an existing skill, is skipped with a warning; a row whose id names a skill file that does not exist fails the run before anything is written. *Verify:* unpinned.
-- **C07-AC-4** — `apply-review <unitId>` sets every skill file named `<unitId>-s*.json` to `reviewed`, writes the skill files back and reassembles `course.json`. *Verify:* unpinned.
-- **C07-AC-5** — `apply-review` without a unit id prints its usage and exits non-zero. *Verify:* unpinned.
+- **C07-AC-1** — `parseCsv` reads back what `toCsvRow` writes, including fields with quotes, commas and line breaks. *Verify:* `content/test/sentence-pool.test.ts` ("pin C07-AC-1: parseCsv reads back what toCsvRow writes, with quotes, commas and line breaks"), pinned by C11.
+- **C07-AC-2** — `export-review` writes one Markdown and one CSV file per unit of `course.json`, with one row per vocab item, `match_pairs` pair and `listen_choose`/`speak` target, under the ids `<skillId>-vocab-<n>`, `<exerciseId>-pair-<n>` and `<exerciseId>-target`. *Verify:* `content/test/sentence-pool.test.ts` ("pin C07-AC-2: export-review writes one .md and one .csv per unit with vocab, pair and target rows"), pinned by C11.
+- **C07-AC-3** — `apply-review <unitId>` applies each row's correction to the item its id names: a plain value to the Bosnian text, an `en:` value to the English. A row whose id has no `-u<n>-s<n>` part, or names a missing item of an existing skill, is skipped with a warning; a row whose id names a skill file that does not exist fails the run before anything is written. *Verify:* `content/test/sentence-pool.test.ts` ("pin C07-AC-3: apply-review applies a plain value to the Bosnian text and an en: value to the English"; "pin C07-AC-3: a row without a -u<n>-s<n> part, or naming a missing item of an existing skill, is skipped with a warning"; "pin C07-AC-3: a row naming a skill file that does not exist fails the run before anything is written"), pinned by C11.
+- **C07-AC-4** — `apply-review <unitId>` sets every skill file named `<unitId>-s*.json` to `reviewed`, writes the skill files back and reassembles `course.json`. *Verify:* `content/test/sentence-pool.test.ts` ("pin C07-AC-4: apply-review sets every skill file named <unitId>-s*.json to reviewed and no other"; "pin C07-AC-4: apply-review writes the skill files back, with the corrections"; "pin C07-AC-4: apply-review reassembles course.json"), pinned by C11.
+- **C07-AC-5** — `apply-review` without a unit id prints its usage and exits non-zero. *Verify:* `content/test/sentence-pool.test.ts` ("pin C07-AC-5: apply-review without a unit id prints its usage and exits non-zero"), pinned by C11.
 
 ## Risks
 
