@@ -8,6 +8,8 @@ const SETTING_NAME = 'lessonVoice';
 
 interface LessonVoiceState {
   voice: LessonVoice;
+  /** True once the saved value has been read (or the read failed or was overtaken by a choice). */
+  loaded: boolean;
   setVoice: (voice: LessonVoice) => Promise<void>;
   load: () => Promise<void>;
 }
@@ -21,9 +23,10 @@ function parse(value: string | null): LessonVoice {
 
 export const useLessonVoiceStore = create<LessonVoiceState>((set) => ({
   voice: 'alternate',
+  loaded: false,
   setVoice: async (voice) => {
     touched = true;
-    set({ voice });
+    set({ voice, loaded: true });
     try {
       await setDeviceSetting(SETTING_NAME, voice);
     } catch {
@@ -39,6 +42,7 @@ export const useLessonVoiceStore = create<LessonVoiceState>((set) => ({
     } catch {
       // Keep the default.
     }
+    set({ loaded: true });
   },
 }));
 
@@ -50,4 +54,14 @@ export function useLessonVoice(): LessonVoice {
     void load();
   }, [load]);
   return voice;
+}
+
+/** True once the saved lesson voice has been read; loads it on first use. */
+export function useLessonVoiceLoaded(): boolean {
+  const loaded = useLessonVoiceStore((s) => s.loaded);
+  const load = useLessonVoiceStore((s) => s.load);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return loaded;
 }

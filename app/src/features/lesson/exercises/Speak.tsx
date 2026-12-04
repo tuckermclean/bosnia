@@ -31,6 +31,7 @@ export function Speak({ exercise, onComplete, slot = 0 }: ExerciseComponentProps
         targetPhrase={payload.targetPhrase}
         audioUrl={chosenUrl}
         exerciseId={exercise.id}
+        autoPlay
         onComplete={setResult}
       />
 

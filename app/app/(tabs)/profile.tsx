@@ -6,6 +6,7 @@ import { deriveLearnerLevel } from '@/features/tutor/level';
 import { useHintsSetting } from '@/features/tutor/hintsSetting';
 import { useProgress } from '@/hooks/useProgress';
 import { useAuthStore } from '@/state/authStore';
+import { useAutoplay, useAutoplayStore } from '@/state/autoplayStore';
 import { useLessonVoice, useLessonVoiceStore, type LessonVoice } from '@/state/lessonVoiceStore';
 import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
 import { MAX_HEARTS } from '@/constants';
@@ -23,6 +24,8 @@ export default function ProfileScreen() {
 
   const lessonVoice = useLessonVoice();
   const setLessonVoice = useLessonVoiceStore((s) => s.setVoice);
+  const { autoplay } = useAutoplay();
+  const setAutoplay = useAutoplayStore((s) => s.setAutoplay);
   const coursesQuery = useCourses();
   const hintsSetting = useHintsSetting(deriveLearnerLevel(coursesQuery.data));
 
@@ -76,6 +79,19 @@ export default function ProfileScreen() {
             })}
           </View>
           <Text style={styles.statLabel}>Alternate plays the female and the male voice in turn.</Text>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="Play audio automatically"
+            accessibilityState={{ checked: autoplay === 'on' }}
+            onPress={() => void setAutoplay(autoplay === 'on' ? 'off' : 'on')}
+            style={styles.hintsRow}
+          >
+            <Text style={styles.hintsLabel}>Play audio automatically</Text>
+            <Switch value={autoplay === 'on'} onValueChange={(v) => void setAutoplay(v ? 'on' : 'off')} />
+          </Pressable>
+          <Text style={styles.statLabel}>
+            Plays each phrase when an exercise opens and the answer after Check. Tapping a word always plays it.
+          </Text>
         </Card>
         {coursesQuery.data !== undefined && hintsSetting.ready && hintsSetting.applies && (
           <Card style={styles.hintsCard} padded>
