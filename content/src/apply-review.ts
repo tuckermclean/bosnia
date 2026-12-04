@@ -9,12 +9,21 @@
  * Row ids are the same stable ids export-review.ts produced
  * (`<skillId>-vocab-<n>`, `<exerciseId>-pair-<n>`, `<exerciseId>-target`).
  */
+import { existsSync } from "node:fs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseCsv } from "./csv.js";
-import { SkillSchema, type Skill } from "./schema.js";
+import {
+  INSTRUCTION_KEYS,
+  InstructionsSchema,
+  SkillSchema,
+  type InstructionKey,
+  type Instructions,
+  type Skill,
+} from "./schema.js";
 import { assembleCourse } from "./generate.js";
-import { REVIEW_EXPORT_DIR, SKILLS_DIR, skillFilePath } from "./paths.js";
+import { loadCachedBlueprint } from "./blueprint.js";
+import { INSTRUCTIONS_PATH, REVIEW_EXPORT_DIR, SKILLS_DIR, skillFilePath } from "./paths.js";
 
 const SKILL_ID_RE = /^(.*-u\d+-s\d+)/;
 
@@ -34,6 +43,24 @@ function applyCorrectionToVocab(skill: Skill, rowId: string, correction: string)
   const item = skill.vocab[Number(m[1]) - 1];
   if (!item) return false;
   if (correction.startsWith("en:")) item.en = correction.slice(3).trim();
+  else item.bs = correction.trim();
+  return true;
+}
+
+function applyCorrectionToSentence(skill: Skill, rowId: string, correction: string): boolean {
+  const m = rowId.match(/-sentence-(\d+)$/);
+  if (!m) return false;
+  const item = skill.sentences?.[Number(m[1]) - 1];
+  if (!item) return false;
+  if (correction.startsWith("words:")) {
+    const words = correction
+      .slice("words:".length)
+      .split(",")
+      .map((w) => w.trim())
+      .filter((w) => w !== "");
+    if (words.length === 0) return false;
+    item.words = words;
+  } else if (correction.startsWith("en:")) item.en = correction.slice(3).trim();
   else item.bs = correction.trim();
   return true;
 }
@@ -78,6 +105,14 @@ function applyCorrectionToTarget(skill: Skill, rowId: string, correction: string
   return false;
 }
 
+/** The first unit is the lowest `order` of the blueprint, as assembleCourse puts it first in course.json. */
+async function isFirstUnit(unitId: string): Promise<boolean> {
+  const blueprint = await loadCachedBlueprint();
+  if (!blueprint) return false;
+  const first = [...blueprint.units].sort((x, y) => x.order - y.order)[0];
+  return first?.id === unitId;
+}
+
 export async function applyReview(unitId: string): Promise<ApplyReviewResult> {
   const csvPath = path.join(REVIEW_EXPORT_DIR, `${unitId}.csv`);
   const csvText = await readFile(csvPath, "utf-8");
@@ -100,11 +135,31 @@ export async function applyReview(unitId: string): Promise<ApplyReviewResult> {
     return skill;
   };
 
+  // instructions.json is only ever edited, never created, here.
+  const instructions: Instructions | undefined = existsSync(INSTRUCTIONS_PATH)
+    ? InstructionsSchema.parse(JSON.parse(await readFile(INSTRUCTIONS_PATH, "utf-8")))
+    : undefined;
+  const instructionsBefore = instructions && JSON.stringify(instructions);
+
   let applied = 0;
   for (const row of dataRows) {
     const rowId = row[idIdx]?.trim();
     const correction = row[correctionIdx]?.trim();
     if (!rowId || !correction) continue;
+
+    if (rowId.startsWith("instruction-")) {
+      const key = rowId.slice("instruction-".length) as InstructionKey;
+      if (!instructions) {
+        console.warn(`apply-review: no instructions.json, skipping row "${rowId}"`);
+      } else if (!INSTRUCTION_KEYS.includes(key)) {
+        console.warn(`apply-review: could not locate item for row "${rowId}", skipping`);
+      } else {
+        if (correction.startsWith("en:")) instructions.items[key].en = correction.slice(3).trim();
+        else instructions.items[key].bs = correction.trim();
+        applied += 1;
+      }
+      continue;
+    }
 
     const skillId = extractSkillId(rowId);
     if (!skillId) {
@@ -114,6 +169,7 @@ export async function applyReview(unitId: string): Promise<ApplyReviewResult> {
     const skill = await loadSkill(skillId);
     const ok =
       applyCorrectionToVocab(skill, rowId, correction) ||
+      applyCorrectionToSentence(skill, rowId, correction) ||
       applyCorrectionToPair(skill, rowId, correction) ||
       applyCorrectionToTarget(skill, rowId, correction);
     if (ok) applied += 1;
@@ -137,6 +193,13 @@ export async function applyReview(unitId: string): Promise<ApplyReviewResult> {
 
   for (const [skillId, skill] of skillCache) {
     await writeFile(skillFilePath(skillId), `${JSON.stringify(skill, null, 2)}\n`, "utf-8");
+  }
+
+  if (instructions && (await isFirstUnit(unitId))) {
+    instructions.reviewStatus = "reviewed";
+  }
+  if (instructions && JSON.stringify(instructions) !== instructionsBefore) {
+    await writeFile(INSTRUCTIONS_PATH, `${JSON.stringify(instructions, null, 2)}\n`, "utf-8");
   }
 
   await assembleCourse();

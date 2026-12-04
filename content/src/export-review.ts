@@ -10,7 +10,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { CourseSchema, type Unit } from "./schema.js";
+import { CourseSchema, INSTRUCTION_KEYS, instructionPoolId, poolItemId, type Course, type Unit } from "./schema.js";
 import { toCsvRow } from "./csv.js";
 import { COURSE_PATH, REVIEW_EXPORT_DIR } from "./paths.js";
 
@@ -21,7 +21,7 @@ export interface ReviewRow {
   notes: string;
 }
 
-export function buildReviewRows(unit: Unit): ReviewRow[] {
+export function buildReviewRows(unit: Unit, instructions?: Course["instructions"]): ReviewRow[] {
   const rows: ReviewRow[] = [];
 
   for (const skill of unit.skills) {
@@ -31,6 +31,15 @@ export function buildReviewRows(unit: Unit): ReviewRow[] {
         bs: v.bs,
         en: v.en,
         notes: `vocab · skill "${skill.title}" (${skill.titleEn})`,
+      });
+    });
+
+    (skill.sentences ?? []).forEach((s, i) => {
+      rows.push({
+        id: poolItemId("sentence", skill.id, i + 1),
+        bs: s.bs,
+        en: s.en,
+        notes: `sentence · words: ${s.words.join(", ")}`,
       });
     });
 
@@ -61,6 +70,17 @@ export function buildReviewRows(unit: Unit): ReviewRow[] {
           });
         }
       }
+    }
+  }
+
+  if (instructions) {
+    for (const key of INSTRUCTION_KEYS) {
+      rows.push({
+        id: instructionPoolId(key),
+        bs: instructions.items[key].bs,
+        en: instructions.items[key].en,
+        notes: `instruction · ${key}`,
+      });
     }
   }
 
@@ -104,8 +124,8 @@ export async function exportReview(): Promise<{ unitIds: string[]; rowCount: num
   const unitIds: string[] = [];
   let rowCount = 0;
 
-  for (const unit of course.units) {
-    const rows = buildReviewRows(unit);
+  for (const [i, unit] of course.units.entries()) {
+    const rows = buildReviewRows(unit, i === 0 ? course.instructions : undefined);
     rowCount += rows.length;
     await writeFile(path.join(REVIEW_EXPORT_DIR, `${unit.id}.md`), toMarkdown(unit, rows), "utf-8");
     await writeFile(path.join(REVIEW_EXPORT_DIR, `${unit.id}.csv`), toCsv(rows), "utf-8");

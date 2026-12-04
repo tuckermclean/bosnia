@@ -138,6 +138,14 @@ export const LessonSchema = z.object({
 });
 export type Lesson = z.infer<typeof LessonSchema>;
 
+export const SentenceSchema = z.object({
+  bs: z.string().min(1),
+  en: z.string().min(1),
+  words: z.array(z.string().min(1)).min(1),
+  audioHash: z.string().min(1).optional(),
+});
+export type Sentence = z.infer<typeof SentenceSchema>;
+
 export const SkillSchema = z.object({
   id: z.string().min(1),
   order: z.number().int().nonnegative(),
@@ -146,6 +154,7 @@ export const SkillSchema = z.object({
   grammarTip: z.string().min(1),
   reviewStatus: ReviewStatusSchema,
   vocab: z.array(VocabItemSchema).min(1),
+  sentences: z.array(SentenceSchema).optional(),
   lessons: z.array(LessonSchema).min(1),
 });
 export type Skill = z.infer<typeof SkillSchema>;
@@ -161,11 +170,51 @@ export const UnitSchema = z.object({
 });
 export type Unit = z.infer<typeof UnitSchema>;
 
+export const INSTRUCTION_KEYS = [
+  "translate",
+  "translate_sentence",
+  "choose_word",
+  "listen",
+  "match",
+  "build",
+  "say",
+] as const;
+export type InstructionKey = (typeof INSTRUCTION_KEYS)[number];
+
+export const InstructionSchema = z.object({
+  bs: z.string().min(1),
+  en: z.string().min(1),
+});
+export type Instruction = z.infer<typeof InstructionSchema>;
+
+export const InstructionsSchema = z.object({
+  reviewStatus: ReviewStatusSchema,
+  items: z.strictObject(
+    Object.fromEntries(INSTRUCTION_KEYS.map((k) => [k, InstructionSchema])) as Record<
+      InstructionKey,
+      typeof InstructionSchema
+    >,
+  ),
+});
+export type Instructions = z.infer<typeof InstructionsSchema>;
+
 export const CourseSchema = z.object({
   language: z.literal("bs"),
   units: z.array(UnitSchema).min(1),
+  instructions: InstructionsSchema.optional(),
 });
 export type Course = z.infer<typeof CourseSchema>;
+
+// ── Pool ids ─────────────────────────────────────────────────────────────────
+
+/** `<skillId>-vocab-<n>` or `<skillId>-sentence-<n>`; n is the position from 1. */
+export function poolItemId(kind: "vocab" | "sentence", skillId: string, n: number): string {
+  return `${skillId}-${kind}-${n}`;
+}
+
+export function instructionPoolId(key: InstructionKey): string {
+  return `instruction-${key}`;
+}
 
 // ── Audio manifest ───────────────────────────────────────────────────────────
 
