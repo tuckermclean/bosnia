@@ -20,14 +20,27 @@ const credentials = z.object({
   password: z.string().min(8).max(256),
 });
 
+// Login accepts any password length 1-256: a short password is a wrong
+// password (401), not a malformed request. Same upper bound as register.
+const loginCredentials = z.object({
+  email: z.string().email(),
+  // Upper bound guards against Argon2-cost DoS from pathologically long inputs.
+  password: z.string().min(1).max(256),
+});
+
 // A valid Argon2 hash computed once at module load, verified against on login
 // attempts for emails that don't exist — so failing on an unknown email costs
 // the same wall-clock time as failing on a wrong password, and login timing
 // can't be used to enumerate registered addresses.
 const DUMMY_PASSWORD_HASH = hashPassword("dummy-password-for-constant-time-login-checks");
 
-export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
+export function authRoutes(
+  app: FastifyInstance,
+  deps: AppDeps,
+  limit?: { max: number; timeWindow: number },
+): void {
   const { db } = deps;
+  const limited = limit ? { config: { rateLimit: limit } } : {};
 
   async function issueTokens(userId: string) {
     const accessToken = signAccessToken(userId);
@@ -41,7 +54,7 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
     return { accessToken, refreshToken: refresh.token };
   }
 
-  app.post("/api/auth/register", async (request) => {
+  app.post("/api/auth/register", limited, async (request) => {
     const { email, password } = credentials.parse(request.body);
     const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
     if (existing.length > 0) throw new HttpError(409, "Email already registered");
@@ -63,8 +76,8 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
     return { user: { id, email }, ...tokens };
   });
 
-  app.post("/api/auth/login", async (request) => {
-    const { email, password } = credentials.parse(request.body);
+  app.post("/api/auth/login", limited, async (request) => {
+    const { email, password } = loginCredentials.parse(request.body);
     const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
     const user = rows[0];
     if (!user) {
@@ -80,7 +93,7 @@ export function authRoutes(app: FastifyInstance, deps: AppDeps): void {
     return { user: { id: user.id, email: user.email }, ...tokens };
   });
 
-  app.post("/api/auth/refresh", async (request) => {
+  app.post("/api/auth/refresh", limited, async (request) => {
     const { refreshToken } = z.object({ refreshToken: z.string() }).parse(request.body);
     let claims;
     try {

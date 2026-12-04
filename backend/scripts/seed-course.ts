@@ -11,6 +11,16 @@
  * script or re-reading files from disk. This file is just the CLI entrypoint: read
  * JSON off disk, open a DB handle, call `seedCourse`, report, close.
  *
+ * The manifest maps audioHash -> {url,text,voice}; url is a file name or a placeholder.
+ * Per exercise with an audioHash hit, the payload carries `audio: [{voice,url}, ...]`:
+ * the audioHash entry's voice first, then every other manifest entry with the same text
+ * and another voice, ordered by voice id. `audioUrl` is the first entry's url. No hit,
+ * no `audio` and no `audioUrl`.
+ * Per multiple_choice, word_bank and match_pairs exercise, the payload also carries
+ * `wordAudio: [{text, audio: [{voice,url}, ...]}, ...]`: one item per distinct string
+ * (prompt then choices, unless bs->en; choices then answer; each pair's bs) whose exact
+ * text is in the manifest, one entry per voice ordered by voice id. None matches, no key.
+ *
  * Audio URLs: `AUDIO_BASE_URL` (env) is the address the synthesized files are
  * served from; unset or empty, every exercise keeps a `PLACEHOLDER://` url.
  *
@@ -153,6 +163,17 @@ export async function seedCourse(
   let audioHits = 0;
   let audioMisses = 0;
 
+  // Manifest entries grouped by text, each group ordered by voice id, built once per seed.
+  const byText = new Map<string, [string, AudioManifestEntry][]>();
+  for (const [hash, e] of Object.entries(manifest)) {
+    const group = byText.get(e.text);
+    if (group) group.push([hash, e]);
+    else byText.set(e.text, [[hash, e]]);
+  }
+  for (const group of byText.values()) {
+    group.sort(([, a], [, b]) => (a.voice < b.voice ? -1 : a.voice > b.voice ? 1 : 0));
+  }
+
   for (const unit of course.units) {
     await db
       .insert(units)
@@ -215,14 +236,48 @@ export async function seedCourse(
 
         for (const [idx, ex] of lesson.exercises.entries()) {
           let audioUrl: string | undefined;
+          let audio: { voice: string; url: string }[] | undefined;
           if (ex.audioHash) {
             const entry = manifest[ex.audioHash];
             if (entry) {
-              audioUrl = resolveAudioUrl(entry.url, options.audioBaseUrl);
+              const others = (byText.get(entry.text) ?? []).filter(
+                ([hash, e]) => hash !== ex.audioHash && e.voice !== entry.voice,
+              );
+              audio = [
+                { voice: entry.voice, url: resolveAudioUrl(entry.url, options.audioBaseUrl) },
+                ...others.map(([, e]) => ({
+                  voice: e.voice,
+                  url: resolveAudioUrl(e.url, options.audioBaseUrl),
+                })),
+              ];
+              audioUrl = audio[0]!.url;
               audioHits++;
             } else {
               audioMisses++;
             }
+          }
+
+          let wordAudio: { text: string; audio: { voice: string; url: string }[] }[] | undefined;
+          let candidates: (string | undefined)[] = [];
+          if (ex.type === "multiple_choice") {
+            candidates = [ex.prompt, ...(ex.translationDirection === "bs->en" ? [] : ex.choices ?? [])];
+          } else if (ex.type === "word_bank") {
+            candidates = [...(ex.choices ?? []), ex.answer];
+          } else if (ex.type === "match_pairs") {
+            candidates = (ex.pairs ?? []).map((p) => p.bs);
+          }
+          const seenWords = new Set<string>();
+          for (const text of candidates) {
+            if (text === undefined || seenWords.has(text)) continue;
+            seenWords.add(text);
+            const group = byText.get(text);
+            if (!group) continue;
+            const perVoice: { voice: string; url: string }[] = [];
+            for (const [, e] of group) {
+              if (perVoice.some((a) => a.voice === e.voice)) continue;
+              perVoice.push({ voice: e.voice, url: resolveAudioUrl(e.url, options.audioBaseUrl) });
+            }
+            (wordAudio ??= []).push({ text, audio: perVoice });
           }
 
           const payload: ExercisePayload = {
@@ -232,7 +287,9 @@ export async function seedCourse(
             choices: ex.choices,
             pairs: ex.pairs,
             targetPhrase: ex.targetPhrase,
+            ...(audio ? { audio } : {}),
             audioUrl,
+            ...(wordAudio ? { wordAudio } : {}),
             translationDirection: ex.translationDirection,
           };
 

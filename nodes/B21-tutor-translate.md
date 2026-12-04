@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B02, B04, B09, B10, B20, R02 | none | M |
+| now | B02, B04, B09, B10, B19, B20, R02 | none | M |
 
 **Owns:** `backend/test/tutor-translate.test.ts`
 **Resolves:** #82
@@ -95,9 +95,8 @@ Today the route does not exist (404).
   is the owner's post-merge check on the deployed stack (OD7).
 - The limit is per process, so with two backend replicas a user can make up to twice the limit; it is there to
   stop a runaway client, not to meter use.
-- The limit rests on B19 (spec PR #80, not yet on `main`): its dependency, its `buildApp` options and
-  `serverOptions`. B21 is not built before B19 is merged; if B19's design changes before then, the limit
-  follows it.
+- The limit rests on B19, one of B21's deps: its dependency, its `buildApp` options and `serverOptions`. B21 is
+  not built before B19 is merged; if B19's design changes before then, the limit follows it.
 - Groq retires models (issue #77); `GROQ_TRANSLATE_MODEL` lets the owner move without a release, and a retired
   model shows as a 502 on every translation until it does. The compose and Kubernetes examples (D07, D03) do not
   list the setting, so they use the default.

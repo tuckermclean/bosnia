@@ -45,6 +45,10 @@ npm test -w @bosanski/backend
 npm run dev -w @bosanski/backend
 ```
 
+The local backend allows the Expo web dev server (`http://localhost:8081`) to call it from a
+browser by default. Another dev origin (a LAN address, another port) goes in `CORS_ORIGINS` in
+`.env`, which then replaces the default.
+
 See each package's own README for its run instructions.
 
 ## CI/CD & Deployment
@@ -87,7 +91,8 @@ production path.
   (from `docker run --rm caddy:2 caddy hash-password`, each `$` written `$$`)
   in `compose/.env`, then `docker compose up -d web`. Basic auth then covers
   the app and the sign-in routes (`/api/auth/register`, `/api/auth/login`,
-  `/api/auth/refresh`): they ask for the credentials. A call to another
+  `/api/auth/refresh`, and any path that begins with one of them): they need
+  the basic credentials. A call to another
   `/api/` path with `Authorization: Bearer ...` (the app's calls after sign-in)
   goes to the backend, which checks the token. `/health` stays open. Only
   someone with the credentials can get a token, and the app works with basic
@@ -99,17 +104,23 @@ production path.
   ```
   AZURE_SPEECH_KEY="$(sed -n 's/^AZURE_SPEECH_KEY=//p' compose/.env)" \
   AZURE_SPEECH_REGION="$(sed -n 's/^AZURE_SPEECH_REGION=//p' compose/.env)" \
+  AZURE_TTS_VOICES="$(sed -n 's/^AZURE_TTS_VOICES=//p' compose/.env)" \
   docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -e AZURE_SPEECH_KEY -e AZURE_SPEECH_REGION \
+    -e AZURE_SPEECH_KEY -e AZURE_SPEECH_REGION -e AZURE_TTS_VOICES \
     -v "$PWD":/work -w /work node:22 \
     sh -c 'npm ci && npm run audio -w @bosanski/content'
   ```
   It writes `<hash>.mp3` files to `content/audio-out/`, which Caddy serves at
   `https://<domain>/audio/` at once, and updates
   `content/audio-out/manifest.json` (it may also rewrite files in
-  `content/generated/`). The command uses the default voice
-  (`bs-BA-VesnaNeural`); adding `-e AZURE_TTS_VOICE=…` changes the voice and so
-  every hash (a new file for every text). Then, in `compose/`,
+  `content/generated/`). `AZURE_TTS_VOICES` in `compose/.env`
+  (comma-separated, e.g. `bs-BA-VesnaNeural,bs-BA-GoranNeural`) chooses the
+  voices of the lesson audio; a run with two voices records both for every
+  text, and files already in `content/audio-out/` are adopted without a
+  request. When the line is absent the value is empty and counts as unset: the
+  command then uses `bs-BA-VesnaNeural`. A voice is part of every hash, so a new
+  voice means a new file for every text. It chooses the lesson audio's voices
+  only; the tutor keeps `AZURE_TTS_VOICE`. Then, in `compose/`,
   `docker compose up -d --build backend` (the backend image holds the
   manifest), and the reseed command above, which upserts each exercise's
   `audioUrl` (built from `AUDIO_BASE_URL`, `https://<domain>/audio` unless
@@ -122,8 +133,13 @@ production path.
   `Content-Type: audio/mpeg` (add `-k` for `localhost`, and `-u user:pass` when
   basic auth is on). Only `.mp3` paths are served; anything else under
   `/audio/` answers 404.
-- **Known limits.** Registration is open and register, login and refresh have no
-  rate limit (OD3), so with basic auth off on a public address anyone can
+- **CORS.** `CORS_ORIGINS` defaults to `https://<DOMAIN>`, the stack's own origin;
+  set it in `compose/.env` to allow other origins.
+- **Known limits.** Register, login and refresh each allow 10 requests per
+  minute per client address, counted in the backend's memory (set
+  `AUTH_RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_WINDOW_SECONDS` and `TRUSTED_PROXIES`
+  in `compose/.env`; the default `TRUSTED_PROXIES` covers Caddy). Registration
+  is still open, so with basic auth off on a public address anyone can
   register: use basic auth there; the ports Docker or Podman publishes are not
   closed by the host firewall's INPUT rules, so a firewall does not make the
   stack private; reference audio is a

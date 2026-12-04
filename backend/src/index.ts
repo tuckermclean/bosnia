@@ -1,8 +1,8 @@
-import { buildApp, SERVER_LOGGER } from "./app.js";
+import { buildApp, serverOptions } from "./app.js";
 import { maybeAutoSeed } from "./auto-seed.js";
 import { createDbHandle } from "./db/client.js";
-import { assertProductionSecretsAreSafe, env, isLocalDb } from "./env.js";
-import { createGroqTranscriber } from "./services/groq.js";
+import { assertProductionSecretsAreSafe, corsOrigins, env, isLocalDb } from "./env.js";
+import { createGroqTranscriber, createGroqTranslator } from "./services/groq.js";
 import { createLiveKitMinter } from "./services/livekit.js";
 
 async function main(): Promise<void> {
@@ -23,9 +23,10 @@ async function main(): Promise<void> {
     {
       db,
       transcriber: createGroqTranscriber(),
+      translator: createGroqTranslator(),
       minter: createLiveKitMinter(),
     },
-    { logger: SERVER_LOGGER },
+    { ...serverOptions(env), corsOrigins },
   );
 
   await app.listen({ port: env.PORT, host: "0.0.0.0" });

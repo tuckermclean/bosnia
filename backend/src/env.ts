@@ -14,6 +14,13 @@ function loadEnvFileIfPresent(path: string): void {
 loadEnvFileIfPresent(new URL("../../.env", import.meta.url).pathname);
 loadEnvFileIfPresent(new URL("../.env", import.meta.url).pathname);
 
+function positiveWhole(fallback: number) {
+  return z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.coerce.number().int().positive().default(fallback),
+  );
+}
+
 const schema = z.object({
   // Empty DATABASE_URL => local/test mode using in-process PGlite.
   DATABASE_URL: z.string().optional().default(""),
@@ -30,6 +37,19 @@ const schema = z.object({
   JWT_REFRESH_SECRET: z.string().min(1).default("dev-refresh-secret-change-me"),
   PORT: z.coerce.number().default(3000),
 
+  // Rate limit on register, login and refresh, per client address and route.
+  // Empty or unset => the default; anything but a positive whole number throws.
+  AUTH_RATE_LIMIT_MAX: positiveWhole(10),
+  AUTH_RATE_LIMIT_WINDOW_SECONDS: positiveWhole(60),
+  // Proxies whose X-Forwarded-For is trusted: "none", or a comma-separated list
+  // of addresses, CIDR ranges or names such as "uniquelocal". Empty => default.
+  TRUSTED_PROXIES: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("uniquelocal")),
+
+  // Origins allowed to call the API from a browser, comma-separated. Unset or
+  // empty => the default (see corsOrigins below).
+  CORS_ORIGINS: z.string().optional().default(""),
+
+  GROQ_TRANSLATE_MODEL: z.preprocess((v) => (v === "" ? undefined : v), z.string().default("openai/gpt-oss-120b")),
   GROQ_API_KEY: z.string().optional().default(""),
   AZURE_SPEECH_KEY: z.string().optional().default(""),
   AZURE_SPEECH_REGION: z.string().optional().default(""),
@@ -43,6 +63,31 @@ export const env = schema.parse(process.env);
 
 /** True when no external Postgres is configured — use PGlite locally and in tests. */
 export const isLocalDb = env.DATABASE_URL.trim().length === 0;
+
+const ORIGIN_PATTERN = /^https?:\/\/[^\s/?#@*:,]+(:\d+)?$/;
+
+function parseCorsOrigins(raw: string): string[] {
+  const entries = raw.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+  for (const entry of entries) {
+    if (!ORIGIN_PATTERN.test(entry)) {
+      throw new Error(
+        `Invalid CORS_ORIGINS entry "${entry}": expected an origin such as https://example.com ` +
+          `(http or https, a host, an optional :port; no path, trailing slash, query or wildcard).`,
+      );
+    }
+  }
+  return entries;
+}
+
+/**
+ * Origins allowed to call the API from a browser: the CORS_ORIGINS list, or when
+ * it is unset or empty, the Expo web dev server locally and none in production.
+ */
+export const corsOrigins: string[] = (() => {
+  const list = parseCorsOrigins(env.CORS_ORIGINS);
+  if (list.length > 0) return list;
+  return isLocalDb ? ["http://localhost:8081"] : [];
+})();
 
 /** Minimum length of a JWT secret in non-local mode. */
 export const MIN_JWT_SECRET_LENGTH = 32;

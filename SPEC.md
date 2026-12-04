@@ -83,6 +83,10 @@ nothing is known red.
   nothing stops an empty `DOMAIN`. D08 lets `/api/*` calls with a Bearer token through to the backend, keeps
   register, login and refresh behind basic auth, guards `DOMAIN`, and has the `Images` job sign in through
   Caddy with basic auth on.
+- Register, login and refresh have no rate limit (OD3), and Fastify's `trustProxy` is off, so behind Caddy or
+  an ingress `request.ip` is the proxy's address. B19 limits the three routes per client address, trusts
+  `X-Forwarded-For` only from the proxies' addresses, and reads the limit, the window and those addresses from
+  env settings.
 - Every lesson's reference audio is silent. The committed manifest records only `PLACEHOLDER://` URLs; a
   synthesis run with the Azure key records a path relative to `content/` and counts the placeholders as cached;
   the seed copies the manifest's URL unchanged; nothing serves the audio files (OD4). B18 has the manifest record
@@ -95,6 +99,21 @@ nothing is known red.
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
   follow-up.
+- The voice agent's default `GROQ_LLM_MODEL`, `llama-3.3-70b-versatile`, is no longer served by Groq (issue
+  #77), so with the default settings the tutor fails at its first reply, and nothing checks the keys or models at
+  start-up: `load_config()` runs only when a call is dispatched. V11 makes `openai/gpt-oss-120b` the default and
+  has a worker exit at start, naming the setting, when a key is missing or rejected or a selected model is not
+  served.
+- Every reference clip is in one voice, `AZURE_TTS_VOICE` (default `bs-BA-VesnaNeural`), and the learner cannot
+  choose another. C09 has the synthesis record each text in every voice of `AZURE_TTS_VOICES` (Vesna and Goran);
+  B22 has the seed give each exercise every voice's URL; A18 adds a Lesson voice setting on Profile (alternate,
+  female, male) with the app's own labels. The voice tutor's voice stays one per deployment.
+- A lesson is mostly silent: only the listen-and-choose and speak exercises have audio, and only on a press,
+  though the manifest records every vocabulary item and target phrase. B23 has the seed give the
+  multiple-choice, word-bank and match-pairs exercises a URL list per Bosnian string with a recording
+  (`wordAudio`); A19 adds a "Play audio automatically" setting (on by default) that plays the listen and speak
+  phrase when the exercise opens and after Check; A20 gives each recorded Bosnian string a speaker and plays the
+  correct answer after Check, in the Lesson voice.
 - The deferred work in `FOLLOWUPS.md`: tutor turn persistence and session end, refresh-token reuse detection,
   the CORS allowlist, auth rate limiting, placeholder reference audio, coarse pronunciation scoring.
 
@@ -148,9 +167,10 @@ Each has a default that holds until the owner decides otherwise.
   local backend on PGlite accepts the Expo web dev server, `http://localhost:8081`. *Reason:* web first, same
   origin; dev keeps working without setup.
 - **OD3. Auth rate limits.** Register, login and refresh have none. *Default:* `@fastify/rate-limit` on those
-  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` on so the client IP comes from
-  the ingress's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the ingress's address, which
-  would limit everyone together); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
+  three routes, 10 requests per minute per client IP, with Fastify's `trustProxy` set to the proxies' addresses
+  so the client IP comes from the proxy's `X-Forwarded-For` (without it, behind an ingress, `request.ip` is the
+  ingress's address, which would limit everyone together; with every address trusted, a client could pick its
+  own key); in-memory per pod, switchable off in tests. *Reason:* the deployment runs two
   backend replicas and no shared store; a per-pod limit is coarse but needs no new infrastructure.
 - **OD4. Reference audio URLs.** `content/src/synthesize-audio.ts` emits `PLACEHOLDER://<hash>.mp3` without an
   Azure key, and with one writes a relative `audio-out/<hash>.mp3`; the seed copies the manifest's URL into
