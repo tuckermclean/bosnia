@@ -625,3 +625,52 @@ describe('A16-AC-5 tutor tab', () => {
     expect(screen.queryByText(/instead of switching/)).toBeNull();
   });
 });
+
+// ---- review findings (added after the slice review) ----------------------
+
+describe('A16-AC-2 profile, review findings', () => {
+  const { useCourses } = jest.requireMock('@/hooks/useCourses') as { useCourses: jest.Mock };
+
+  afterEach(() => {
+    useCourses.mockReturnValue({ isLoading: false, isError: false, data: [] });
+  });
+
+  it('A16-AC-2: while the courses have no data yet Profile shows no switch and no caption', async () => {
+    useCourses.mockReturnValue({ isLoading: true, isError: false, data: undefined });
+    await render(
+      <QueryClientProvider client={newClient()}>
+        <ProfileScreen />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('logout-button')).toBeTruthy());
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(screen.queryByTestId('english-hints-switch')).toBeNull();
+    expect(screen.queryByTestId('english-hints-caption')).toBeNull();
+  });
+
+  it('A16-AC-2: the caption says the hints are short English text and that the tutor always speaks Bosnian', async () => {
+    useCourses.mockReturnValue({ isLoading: false, isError: false, data: coursesAt('A1') });
+    await render(
+      <QueryClientProvider client={newClient()}>
+        <ProfileScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('english-hints-caption');
+    const text = JSON.stringify(screen.getByTestId('english-hints-caption').props.children);
+    expect(text).toMatch(/short English/i);
+    expect(text).toMatch(/always speaks?\b.*Bosnian/i);
+  });
+});
+
+describe('A16-AC-5 tutor tab, review findings', () => {
+  const loadTab = () => require('../app/(tabs)/tutor').default as React.ComponentType; // eslint-disable-line @typescript-eslint/no-require-imports
+
+  it('A16-AC-5: the tip says short English hints appear when the learner is stuck', async () => {
+    const Tab = loadTab();
+    await render(<Tab />);
+    expect(screen.getByText(/stuck/i)).toBeTruthy();
+    expect(screen.getByText(/short English hints?/i)).toBeTruthy();
+  });
+});
