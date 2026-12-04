@@ -68,6 +68,14 @@ function LessonRunnerBody({
 }) {
   const router = useRouter();
   const runner = useLessonRunner(exercises ?? [], startingHearts);
+  const slots = React.useMemo(() => {
+    const map = new Map<string, number>();
+    let n = 0;
+    exercises.forEach((e, i) => {
+      if ((e.payload.audio && e.payload.audio.length > 0) || e.payload.audioUrl) map.set(`${i}`, n++);
+    });
+    return map;
+  }, [exercises]);
   const [hasReportedFinish, setHasReportedFinish] = React.useState(false);
 
   React.useEffect(() => {
@@ -168,6 +176,7 @@ function LessonRunnerBody({
             key={`${lessonId}-${runner.currentExercise.id}-${runner.currentIndex}`}
             exercise={runner.currentExercise}
             onComplete={runner.handleComplete}
+            slot={slots.get(`${runner.currentIndex}`) ?? 0}
           />
         ) : (
           <Card padded>

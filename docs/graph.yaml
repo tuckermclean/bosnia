@@ -297,7 +297,7 @@ nodes:
     name: lesson-runner
     deps: [A02, A03, A05]
     track: done
-    status: imported
+    status: pinned
     owns: ["app/src/features/lesson/", "app/app/lesson/"]
     summary: "The lesson route and runner: exercise sequencing, local hearts, the pass, fail and out-of-hearts summaries, the lesson-complete report, and the five exercise components."
   - id: A07
