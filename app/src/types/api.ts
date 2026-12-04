@@ -94,6 +94,8 @@ export interface ExercisePayload {
   /** May be a real `https://` URL or a `PLACEHOLDER://…` sentinel when no
    * Azure TTS key is configured server-side — treat as non-playable. */
   audioUrl?: string;
+  /** Reference audio per voice; entries may be `PLACEHOLDER://…` sentinels. */
+  audio?: { voice: string; url: string }[];
   translationDirection?: TranslationDirection;
 }
 
@@ -185,4 +187,14 @@ export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2';
 export interface TutorSessionRequest {
   level?: CefrLevel;
   scenario?: string;
+  /** Show English hints on screen (A1/A2 setting). */
+  hints?: boolean;
+}
+
+export interface TutorTranslateRequest {
+  text: string;
+}
+
+export interface TutorTranslateResponse {
+  translation: string;
 }

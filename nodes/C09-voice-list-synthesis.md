@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | C06, B18, C01, R02, D07, D09 | none | S |
+| now | C06, B18, C01, R02, D07, D09 | C10, C11 | S |
 
 **Owns:** `content/test/audio-voices.test.ts`
 **Resolves:** #84

@@ -14,21 +14,25 @@
 # BASIC_AUTH=on: basic auth on every path except:
 #   - /health;
 #   - a request to /api/* that carries "Authorization: Bearer ...", unless the
-#     path is /api/auth/register, /api/auth/login or /api/auth/refresh.
+#     path is /api/auth/register, /api/auth/login or /api/auth/refresh or begins
+#     with one of them.
 # A request has one Authorization header, so the app's Bearer calls cannot also
 # carry the browser's cached basic credentials. Those calls go to the backend,
 # which checks the token itself and answers 401 for a bad one. A token comes only
 # from register, login or refresh, which answer without a token, so these three
-# stay behind basic auth whatever else the request carries: only someone with
-# the basic credentials can get a token. A backend route that answers without a
-# token must be added to that list (backend/test/compose-basic-auth.test.ts).
+# routes and every path that begins with one of them stay behind basic auth
+# whatever else the request carries: only someone with the basic credentials can
+# get a token. The rule does not rest on how the backend's router treats a
+# trailing slash, a `;`, case or doubled slashes. A backend route that answers
+# without a token must be added to that list (backend/test/compose-basic-auth.test.ts
+# and backend/test/compose-token-routes.test.ts).
 (basic_auth_on) {
 	@protected {
 		not path /health
 		not {
 			path /api/*
 			header Authorization "Bearer *"
-			not path /api/auth/register /api/auth/login /api/auth/refresh
+			not path /api/auth/register /api/auth/login /api/auth/refresh /api/auth/register* /api/auth/login* /api/auth/refresh*
 		}
 	}
 	basic_auth @protected {

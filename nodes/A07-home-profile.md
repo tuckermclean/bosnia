@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03, A04, A06 | A10, A16, A18, A19 | S |
+| done | A02, A03, A04, A06 | A10, A16, A18, A19, A22, A23 | S |
 
 **Owns:** `app/src/features/home/`, `app/app/(tabs)/home.tsx`, `app/app/(tabs)/profile.tsx`
 
@@ -44,7 +44,7 @@ none: imported
 - **A07-AC-5** — A course with a unit shows that unit's Bosnian title instead of the empty state. *Verify:* superseded by A10-AC-3.
 - **A07-AC-6** — A locked skill cannot be opened; an unlocked one opens its first lesson. *Verify:* unpinned.
 - **A07-AC-7** — A skill with unreviewed content is tagged "unreviewed content". *Verify:* unpinned.
-- **A07-AC-8** — Profile's "Log out" signs the user out. *Verify:* unpinned.
+- **A07-AC-8** — Profile's "Log out" signs the user out. *Verify:* `app/__tests__/tutor-hints.test.tsx` ("A07-AC-8: pressing Log out signs the user out (tokens cleared, user dropped)"), `app/src/features/home/__tests__/profile.test.tsx` ("Log out signs the user out and clears the tokens (A07-AC-8)"), pinned by A16 and A18.
 
 ## Risks
 

@@ -69,6 +69,7 @@ jest.mock('@livekit/react-native', () => {
 jest.mock('@livekit/components-react', () => ({
   useRoomContext: () => mockRoom,
   useConnectionState: () => 'connected',
+  useDataChannel: () => ({ message: undefined, send: jest.fn(), isSending: false }),
 }));
 
 const mockedAvailable = isVoiceTutorAvailable as jest.Mock;
@@ -178,7 +179,7 @@ describe('native VoiceCallLive', () => {
   it('requests a session for the level it is given (A08-AC-6)', async () => {
     await render(<VoiceCallLive level="B1" onEnd={jest.fn()} />);
 
-    expect(mockedUseTutorSession).toHaveBeenCalledWith('B1');
+    expect(mockedUseTutorSession.mock.calls.map((c) => c[0])).toContain('B1');
   });
 
   it('joins the room with the session url and token, connect and audio (A08-AC-6)', async () => {

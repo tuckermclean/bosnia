@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | A02, A03, A05 | A07, A18, A19, A20, B18 | M |
+| done | A02, A03, A05 | A07, A18, A19, A20, A22, B18, B26 | M |
 
 **Owns:** `app/src/features/lesson/`, `app/app/lesson/`
 
@@ -64,9 +64,9 @@ none: imported
 - **A06-AC-6** — After a mismatch, MatchPairs still completes once every pair is matched, and reports `{correct: false}`. *Verify:* `app/src/features/lesson/exercises/__tests__/MatchPairs.test.tsx` ("still finishes after a wrong attempt, but reports the run as not clean").
 - **A06-AC-7** — ListenChoose with a placeholder URL shows "Audio not available yet", ignores Check without a choice, and reports `{correct: true}` for the right choice. *Verify:* `app/src/features/lesson/exercises/__tests__/ListenChoose.test.tsx` ("disables Check until a choice is selected, then reports a correct answer").
 - **A06-AC-8** — A wrong ListenChoose choice shows "Correct answer: <answer>" and reports `{correct: false}`. *Verify:* `app/src/features/lesson/exercises/__tests__/ListenChoose.test.tsx` ("reports an incorrect answer when the wrong choice is checked").
-- **A06-AC-9** — A wrong answer takes one heart; reaching 0 hearts before the last exercise ends the run as out of hearts. *Verify:* unpinned.
-- **A06-AC-10** — The end of a run reports `{lessonId, correctCount, total}` once, with the real tally, and the end screen shows a pass only at 60% or more. *Verify:* unpinned.
-- **A06-AC-11** — Speak reports correct when the pronunciation score is at least 60. *Verify:* unpinned.
+- **A06-AC-9** — A wrong answer takes one heart; reaching 0 hearts before the last exercise ends the run as out of hearts. *Verify:* `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("a wrong answer takes one heart and the run continues while hearts remain (A06-AC-9)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("a correct answer takes no heart (A06-AC-9)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("reaching 0 hearts before the last exercise ends the run as out of hearts (A06-AC-9)"), pinned by A18.
+- **A06-AC-10** — The end of a run reports `{lessonId, correctCount, total}` once, with the real tally, and the end screen shows a pass only at 60% or more. *Verify:* `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("reports {lessonId, correctCount, total} once with the real tally at the end (A06-AC-10)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("reports the real tally once for an out-of-hearts run (A06-AC-10)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("the end screen shows a pass at 60% (3 of 5) (A06-AC-10)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("the end screen shows no pass below 60% (2 of 5) (A06-AC-10)"), pinned by A18.
+- **A06-AC-11** — Speak reports correct when the pronunciation score is at least 60. *Verify:* `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("reports correct at a pronunciation score of %i (A06-AC-11)"), `app/src/features/lesson/__tests__/lesson-runner.test.tsx` ("reports incorrect at a pronunciation score of 59 (A06-AC-11)"), pinned by A18.
 
 ## Risks
 
