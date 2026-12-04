@@ -25,8 +25,8 @@ export default function TutorEntryScreen() {
         <Card style={styles.tipCard} padded>
           <Text style={styles.tipText}>
             🎧 Find a quiet spot and use headphones for the best experience. The call is
-            Bosnian-only — Ljilja will simplify her language for beginners instead of switching to
-            English.
+            Bosnian-only, and at A1 and A2 English hints appear on screen under her lines. You can
+            turn them off in Profile.
           </Text>
         </Card>
 

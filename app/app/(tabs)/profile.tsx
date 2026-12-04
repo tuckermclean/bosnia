@@ -1,6 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
+import { useCourses } from '@/hooks/useCourses';
+import { deriveLearnerLevel } from '@/features/tutor/level';
+import { useHintsSetting } from '@/features/tutor/hintsSetting';
 import { useProgress } from '@/hooks/useProgress';
 import { useAuthStore } from '@/state/authStore';
 import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
@@ -10,6 +13,9 @@ export default function ProfileScreen() {
   const progressQuery = useProgress();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+
+  const coursesQuery = useCourses();
+  const hintsSetting = useHintsSetting(deriveLearnerLevel(coursesQuery.data));
 
   const stats = progressQuery.data?.stats;
 
@@ -39,6 +45,22 @@ export default function ProfileScreen() {
         </View>
       )}
 
+      {hintsSetting.applies && (
+        <Card style={styles.hintsCard} padded>
+          <View style={styles.hintsRow}>
+            <Text style={styles.hintsLabel}>English hints</Text>
+            <Switch
+              testID="english-hints-switch"
+              value={hintsSetting.hints}
+              onValueChange={(value) => void hintsSetting.setHints(value)}
+            />
+          </View>
+          <Text testID="english-hints-caption" style={styles.statLabel}>
+            Show English on screen under Ljilja's Bosnian during a call. She still speaks only Bosnian.
+          </Text>
+        </Card>
+      )}
+
       <View style={styles.footer}>
         <Button label="Log out" onPress={() => logout()} variant="ghost" testID="logout-button" />
       </View>
@@ -55,5 +77,8 @@ const styles = StyleSheet.create({
   statCard: { flexBasis: '47%', alignItems: 'center', gap: spacing.xxs },
   statCardWide: { flexBasis: '100%', alignItems: 'center', gap: spacing.xxs },
   statLabel: { fontSize: fontSize.xs, color: color.gray500 },
+  hintsCard: { marginTop: spacing.md, gap: spacing.xxs },
+  hintsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  hintsLabel: { fontSize: fontSize.md, fontWeight: fontWeight.medium, color: color.blue900 },
   footer: { marginTop: 'auto', paddingBottom: spacing.md },
 });
