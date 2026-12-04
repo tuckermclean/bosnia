@@ -43,7 +43,9 @@ export default function TutorTranscript({ lines, hints }: { lines: TranscriptLin
   // Per call: the transcript is mounted inside the call, so this goes with it.
   const cacheRef = useRef<Record<string, Translation>>({});
   const [cache, setCache] = useState<Record<string, Translation>>({});
-  const [shown, setShown] = useState<Record<string, boolean>>({});
+  // Per line id: the text at the tap, and whether its translation shows.
+  const viewRef = useRef<Record<string, { text: string; shown: boolean }>>({});
+  const [view, setView] = useState<Record<string, { text: string; shown: boolean }>>({});
 
   const setEntry = useCallback((text: string, entry: Translation) => {
     cacheRef.current = { ...cacheRef.current, [text]: entry };
@@ -53,12 +55,12 @@ export default function TutorTranscript({ lines, hints }: { lines: TranscriptLin
   const onTranslate = useCallback(
     (id: string, text: string) => {
       const entry = cacheRef.current[text];
-      if (entry?.status === 'done') {
-        setShown((s) => ({ ...s, [id]: !s[id] }));
-        return;
-      }
-      setShown((s) => ({ ...s, [id]: true }));
-      if (entry?.status === 'pending') return;
+      const prev = viewRef.current[id];
+      const same = prev?.text === text;
+      const shown = entry?.status === 'done' && same ? !prev.shown : true;
+      viewRef.current = { ...viewRef.current, [id]: { text, shown } };
+      setView(viewRef.current);
+      if (entry?.status === 'done' || entry?.status === 'pending') return;
       setEntry(text, { status: 'pending' });
       translateTutorLine(text).then(
         (t) => setEntry(text, { status: 'done', text: t }),
@@ -75,13 +77,18 @@ export default function TutorTranscript({ lines, hints }: { lines: TranscriptLin
         {lines.length === 0 ? (
           <Text style={styles.empty}>Say something in Bosnian to start…</Text>
         ) : (
-          lines.map((seg, i) => (
+          lines.map((seg, i) => {
+            const v = view[seg.id];
+            const tr = v?.shown ? cache[v.text] : undefined;
+            return (
             <View key={seg.id}>
               <Text style={styles.line}>{seg.text}</Text>
               <Pressable
                 testID="translate-button"
                 accessibilityRole="button"
                 accessibilityLabel="Translate"
+                accessibilityState={{ expanded: tr !== undefined }}
+                hitSlop={8}
                 onPress={() => onTranslate(seg.id, seg.text)}
               >
                 <Text style={styles.translateLink}>Translate</Text>
@@ -91,15 +98,24 @@ export default function TutorTranscript({ lines, hints }: { lines: TranscriptLin
                   <Text style={styles.hint}>{text}</Text>
                 </View>
               ))}
-              {shown[seg.id] && cache[seg.text]?.status === 'pending' && <Text style={styles.hint}>Translating…</Text>}
-              {shown[seg.id] && cache[seg.text]?.status === 'error' && <Text style={styles.hint}>Couldn't translate</Text>}
-              {shown[seg.id] && cache[seg.text]?.status === 'done' && (
+              {tr?.status === 'pending' && (
+                <Text style={styles.hint} accessibilityLiveRegion="polite">
+                  Translating…
+                </Text>
+              )}
+              {tr?.status === 'error' && (
+                <Text style={styles.hint} accessibilityLiveRegion="polite">
+                  Couldn't translate
+                </Text>
+              )}
+              {tr?.status === 'done' && (
                 <View testID="tutor-translation">
-                  <Text style={styles.translation}>{(cache[seg.text] as { text: string }).text}</Text>
+                  <Text style={styles.translation}>{tr.text}</Text>
                 </View>
               )}
             </View>
-          ))
+            );
+          })
         )}
       </ScrollView>
     </Card>
