@@ -351,3 +351,115 @@ describe('A17-AC-4 failure', () => {
     expect(screen.getAllByTestId('tutor-translation')).toHaveLength(1);
   });
 });
+
+// ---- AC-2 / AC-3 grown lines and accessibility ---------------------------
+
+describe('A17 grown lines and accessibility', () => {
+  const expanded = (i: number) =>
+    (screen.getAllByTestId('translate-button')[i].props.accessibilityState as { expanded?: boolean } | undefined)
+      ?.expanded;
+
+  it('A17-AC-2: a grown line keeps its translation of the tapped text, and the control then translates the new text', async () => {
+    mockTranslate.mockResolvedValueOnce('How').mockResolvedValueOnce(EN);
+    const TutorTranscript = loadTranscript();
+    const view = await render(<TutorTranscript lines={[{ id: 'a', text: 'Kako' }]} hints={[]} />);
+    await press(0);
+    await screen.findByText('How');
+    expect(mockTranslate).toHaveBeenCalledTimes(1);
+
+    await view.rerender(<TutorTranscript lines={[{ id: 'a', text: L1 }]} hints={[]} />);
+    expect(screen.getByText('How')).toBeTruthy();
+    expect(screen.getAllByTestId('tutor-translation')).toHaveLength(1);
+    expect(mockTranslate).toHaveBeenCalledTimes(1);
+    const t = texts();
+    expect(idx(t, '[T]How')).toBeGreaterThan(idx(t, L1));
+
+    await press(0);
+    await screen.findByText(EN);
+    expect(mockTranslate).toHaveBeenCalledTimes(2);
+    expect(mockTranslate).toHaveBeenLastCalledWith(L1);
+    expect(screen.getAllByTestId('tutor-translation')).toHaveLength(1);
+  });
+
+  it('A17-AC-2: a line that grows while its request is pending still shows Translating…, then the English of the tapped text', async () => {
+    const d = deferred<string>();
+    mockTranslate.mockReturnValue(d.promise);
+    const TutorTranscript = loadTranscript();
+    const view = await render(<TutorTranscript lines={[{ id: 'a', text: 'Kako' }]} hints={[]} />);
+    await press(0);
+    await waitFor(() => expect(screen.getByText('Translating…')).toBeTruthy());
+
+    await view.rerender(<TutorTranscript lines={[{ id: 'a', text: L1 }]} hints={[]} />);
+    expect(screen.getByText('Translating…')).toBeTruthy();
+
+    await act(async () => {
+      d.resolve('How');
+    });
+    await screen.findByText('How');
+    expect(screen.queryByText('Translating…')).toBeNull();
+    expect(screen.getAllByTestId('tutor-translation')).toHaveLength(1);
+    const t = texts();
+    expect(idx(t, '[T]How')).toBeGreaterThan(idx(t, L1));
+    expect(mockTranslate).toHaveBeenCalledTimes(1);
+  });
+
+  it('A17-AC-3: a line that grows into an already cached text does not show it until its control is pressed', async () => {
+    const d = deferred<string>();
+    mockTranslate.mockResolvedValueOnce('Good day').mockReturnValueOnce(d.promise);
+    const TutorTranscript = loadTranscript();
+    const two = (second: string) => [
+      { id: 'a', text: 'Dobar dan' },
+      { id: 'b', text: second },
+    ];
+    const view = await render(<TutorTranscript lines={two('Dobar')} hints={[]} />);
+    await press(0);
+    await screen.findByText('Good day');
+    await press(1);
+    expect(mockTranslate).toHaveBeenCalledTimes(2);
+    expect(mockTranslate).toHaveBeenLastCalledWith('Dobar');
+
+    await view.rerender(<TutorTranscript lines={two('Dobar dan')} hints={[]} />);
+    expect(screen.getAllByTestId('tutor-translation')).toHaveLength(1);
+    const t = texts();
+    expect(t.lastIndexOf('[T]Good day')).toBeLessThan(t.indexOf('Dobar dan', t.indexOf('Dobar dan') + 1));
+
+    await press(1);
+    await waitFor(() => expect(screen.getAllByTestId('tutor-translation')).toHaveLength(2));
+    const u = texts();
+    expect(u.lastIndexOf('[T]Good day')).toBeGreaterThan(u.lastIndexOf('Dobar dan'));
+    expect(mockTranslate).toHaveBeenCalledTimes(2);
+  });
+
+  it('A17-AC-2: the Translate control is expanded exactly while its translation or status is shown', async () => {
+    mockTranslate.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(EN);
+    const TutorTranscript = loadTranscript();
+    await render(<TutorTranscript lines={lines} hints={[]} />);
+    expect(expanded(0)).toBe(false);
+    expect(expanded(1)).toBe(false);
+
+    await press(0);
+    await screen.findByText("Couldn't translate");
+    expect(expanded(0)).toBe(true);
+    expect(expanded(1)).toBe(false);
+
+    await press(0);
+    await screen.findByText(EN);
+    expect(expanded(0)).toBe(true);
+
+    await press(0);
+    await waitFor(() => expect(screen.queryByText(EN)).toBeNull());
+    expect(expanded(0)).toBe(false);
+    expect(expanded(1)).toBe(false);
+  });
+
+  it('A17-AC-2: the control is expanded while the request is pending', async () => {
+    const d = deferred<string>();
+    mockTranslate.mockReturnValue(d.promise);
+    const TutorTranscript = loadTranscript();
+    await render(<TutorTranscript lines={lines} hints={[]} />);
+    expect(expanded(0)).toBe(false);
+    await press(0);
+    await waitFor(() => expect(screen.getByText('Translating…')).toBeTruthy());
+    expect(expanded(0)).toBe(true);
+  });
+});
