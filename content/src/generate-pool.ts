@@ -66,7 +66,11 @@ function lessonPhrases(skill: Skill): string[] {
   const out = new Set<string>();
   for (const lesson of skill.lessons) {
     for (const ex of lesson.exercises) {
-      if (ex.type === "speak" || ex.type === "listen_choose") out.add(ex.targetPhrase);
+      if (ex.type === "speak") out.add(ex.targetPhrase);
+      else if (ex.type === "listen_choose") {
+        out.add(ex.targetPhrase);
+        out.add(ex.answer);
+      } else if (ex.type === "multiple_choice" && ex.translationDirection === "en->bs") out.add(ex.answer);
       else if (ex.type === "word_bank") out.add(ex.answer);
       else if (ex.type === "match_pairs") for (const p of ex.pairs) out.add(p.bs);
     }
@@ -100,7 +104,7 @@ Bosnian phrases of this skill's fixed lesson (you may reuse them, with a gloss):
 ${phrases}
 
 Rules:
-- Exactly ${missing} new sentences, ${length}, in ijekavian standard Bosnian with full diacritics (č ć đ š ž đ).
+- Exactly ${missing} new sentences, ${length}, in ijekavian standard Bosnian with full diacritics (č ć đ š ž).
 - Each has "bs" (the Bosnian), "en" (its natural English translation), and "words": the vocab texts it practises, copied verbatim from the vocab lists above.
 - Every vocab word of this skill must appear in at least two sentences (counting the existing ones).
 - No duplicates, natural everyday Bosnian only.
@@ -128,28 +132,28 @@ Use ijekavian standard Bosnian with full diacritics (č ć đ š ž), imperative
 Return strict JSON of this shape: {${INSTRUCTION_KEYS.map((k) => `"${k}": {"bs": "...", "en": "..."}`).join(", ")}}`;
 }
 
-function parseSentences(raw: unknown): Sentence[] {
-  if (!raw || typeof raw !== "object" || !Array.isArray((raw as { sentences?: unknown }).sentences)) {
-    throw new Error('reply is not {"sentences": [...]}');
-  }
-  return SkillSchema.shape.sentences
-    .unwrap()
-    .parse((raw as { sentences: unknown[] }).sentences)
-    .map((s) => ({ bs: s.bs, en: s.en, words: s.words }));
-}
-
-/** Drop repeats (of existing sentences or within the list) and keep the first `missing`. */
-function keep(existing: Sentence[], reply: Sentence[], missing: number): Sentence[] {
-  const seen = new Set(existing.map((s) => normalizeWord(s.bs)));
-  const out: Sentence[] = [];
-  for (const s of reply) {
-    const key = normalizeWord(s.bs);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(s);
-    if (out.length === missing) break;
-  }
-  return out;
+/** Read the reply, drop repeats (of existing sentences or within the list), keep the first `missing`, then check only those. */
+function parseKept(existing: Sentence[], missing: number): (raw: unknown) => Sentence[] {
+  return (raw) => {
+    if (!raw || typeof raw !== "object" || !Array.isArray((raw as { sentences?: unknown }).sentences)) {
+      throw new Error('reply is not {"sentences": [...]}');
+    }
+    const seen = new Set(existing.map((s) => normalizeWord(s.bs)));
+    const cut: unknown[] = [];
+    for (const item of (raw as { sentences: unknown[] }).sentences) {
+      const bs = item && typeof item === "object" ? (item as { bs?: unknown }).bs : undefined;
+      if (typeof bs !== "string") throw new Error("a sentence has no Bosnian text");
+      const key = normalizeWord(bs);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cut.push(item);
+      if (cut.length === missing) break;
+    }
+    return SkillSchema.shape.sentences
+      .unwrap()
+      .parse(cut)
+      .map((s) => ({ bs: s.bs, en: s.en, words: s.words }));
+  };
 }
 
 export async function runGeneratePool(options: RunGeneratePoolOptions = {}): Promise<GeneratePoolResult> {
@@ -201,20 +205,12 @@ export async function runGeneratePool(options: RunGeneratePoolOptions = {}): Pro
     };
     const opts = { system: SYSTEM_PROMPT, maxTokens: 8192 };
 
-    const draft = keep(
-      existing,
-      await generateJSON(provider, buildDraftPrompt(ctx, missing), parseSentences, opts),
-      missing,
-    );
+    const draft = await generateJSON(provider, buildDraftPrompt(ctx, missing), parseKept(existing, missing), opts);
     if (draft.length === 0) throw new Error("the draft has no new sentence");
     check(draft);
 
     try {
-      const reviewed = keep(
-        existing,
-        await generateJSON(provider, buildReviewPrompt(ctx, draft), parseSentences, opts),
-        missing,
-      );
+      const reviewed = await generateJSON(provider, buildReviewPrompt(ctx, draft), parseKept(existing, missing), opts);
       if (reviewed.length === 0) throw new Error("the review has no sentence");
       check(reviewed);
       return reviewed;
