@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS lesson_attempts (
   completed_at timestamptz DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS answer_results (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id),
+  exercise_id text NOT NULL,
+  session_id text,
+  item_ids jsonb NOT NULL,
+  item_correct jsonb,
+  correct boolean NOT NULL,
+  answer jsonb,
+  answered_at timestamptz DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS pronunciation_attempts (
   id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES users(id),

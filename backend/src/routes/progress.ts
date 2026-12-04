@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AppDeps } from "../deps.js";
-import { exercises, lessons, lessonAttempts, userSkillProgress, userStats } from "../db/schema.js";
+import { answerResults, exercises, lessons, lessonAttempts, userSkillProgress, userStats } from "../db/schema.js";
 import { HttpError, requireAuth, userIdOf } from "../http.js";
 import { findNextSkillId, isSkillUnlocked } from "../services/progression.js";
 
@@ -60,6 +60,11 @@ const lessonCompleteBody = z.object({
   total: z.number().int().min(0),
 });
 
+const answerBody = z.object({
+  exerciseId: z.string().min(1),
+  correct: z.boolean(),
+});
+
 export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
 
@@ -83,6 +88,34 @@ export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
 
     const skillProgress = await db.select().from(userSkillProgress).where(eq(userSkillProgress.userId, userId));
     return { stats: finalStats, skillProgress };
+  });
+
+  app.post("/api/progress/answer", { preHandler: requireAuth }, async (request) => {
+    const userId = userIdOf(request);
+    const { exerciseId, correct } = answerBody.parse(request.body);
+
+    const exerciseRows = await db.select().from(exercises).where(eq(exercises.id, exerciseId)).limit(1);
+    const exercise = exerciseRows[0];
+    if (!exercise) throw new HttpError(404, "Exercise not found");
+
+    const lessonRows = await db.select().from(lessons).where(eq(lessons.id, exercise.lessonId)).limit(1);
+    const lesson = lessonRows[0];
+    if (!lesson) throw new HttpError(404, "Lesson not found");
+    if (!(await isSkillUnlocked(db, userId, lesson.skillId))) {
+      throw new HttpError(403, "Skill is locked");
+    }
+
+    await db.insert(answerResults).values({
+      id: randomUUID(),
+      userId,
+      exerciseId,
+      sessionId: null,
+      itemIds: exercise.payload.itemIds ?? [],
+      itemCorrect: null,
+      correct,
+      answer: null,
+    });
+    return { recorded: true };
   });
 
   app.post("/api/progress/lesson-complete", { preHandler: requireAuth }, async (request) => {
