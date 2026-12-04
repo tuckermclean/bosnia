@@ -519,5 +519,385 @@ class ImportAndConfigTests(_AgentTestCase):
         self.assertEqual(_AgentSession.instances, [])
 
 
+# ---------------------------------------------------------------------------
+# V09-AC-5: the speech cleaner wired into agent.py.
+#
+# The stub above gives `TextOutput` as a bare stub class. These cases need the
+# real behaviour of livekit-agents 1.6.4's `io.TextOutput` (label and
+# next_in_chain, abstract capture_text and flush, on_attached/on_detached
+# forwarded to next_in_chain), of `Agent.tts_node` (delegates to
+# `Agent.default.tts_node(self, text, model_settings)`) and of the
+# `session.output.transcription` property (the setter detaches the old sink and
+# attaches the new one). So the class below installs faithful fakes of them in
+# the stub modules and imports a fresh copy of agent.py against them; the first
+# copy (the one the V05 pins use) is put back afterwards.
+#
+# `TextOutput` is served under every import path livekit 1.6.4 offers:
+# `from livekit.agents.voice.io import TextOutput`, `from livekit.agents.voice
+# import io` / `TextOutput`, `from livekit.agents import io` / `TextOutput`.
+# ---------------------------------------------------------------------------
+import abc
+import inspect
+import logging
+
+
+class _FakeTextOutput(abc.ABC):
+    """Mirror of livekit.agents.voice.io.TextOutput (1.6.4)."""
+
+    def __init__(self, *, label, next_in_chain):
+        self.__label = label
+        self.__next_in_chain = next_in_chain
+
+    @property
+    def label(self):
+        return self.__label
+
+    @property
+    def next_in_chain(self):
+        return self.__next_in_chain
+
+    @abc.abstractmethod
+    async def capture_text(self, text):
+        ...
+
+    @abc.abstractmethod
+    def flush(self):
+        ...
+
+    def on_attached(self):
+        if self.next_in_chain:
+            self.next_in_chain.on_attached()
+
+    def on_detached(self):
+        if self.next_in_chain:
+            self.next_in_chain.on_detached()
+
+
+class _OriginalSink(_FakeTextOutput):
+    """The session's transcription output as room I/O set it (what is wrapped)."""
+
+    def __init__(self):
+        super().__init__(label="original", next_in_chain=None)
+        self.events = []
+
+    async def capture_text(self, text):
+        self.events.append(("text", text))
+
+    def flush(self):
+        self.events.append(("flush",))
+
+    def on_attached(self):
+        self.events.append(("attached",))
+
+    def on_detached(self):
+        self.events.append(("detached",))
+
+    def texts(self):
+        return "".join(e[1] for e in self.events if e[0] == "text")
+
+    def flushes(self):
+        return sum(1 for e in self.events if e[0] == "flush")
+
+
+class _FakeOutput:
+    """Mirror of AgentOutput.transcription: the setter detaches then attaches."""
+
+    def __init__(self, sink):
+        self._sink = sink
+        self.audio = _Stub()
+
+    @property
+    def transcription(self):
+        return self._sink
+
+    @transcription.setter
+    def transcription(self, sink):
+        if sink is self._sink:
+            return
+        if self._sink:
+            self._sink.on_detached()
+        self._sink = sink
+        if self._sink:
+            self._sink.on_attached()
+
+
+class _DefaultTtsNode:
+    """Fake `Agent.default`: records what its tts_node is given, yields frames."""
+
+    def __init__(self):
+        self.calls = []
+        self.received = []
+        self.pulled_at_receipt = []
+        self.pulled = 0
+
+    async def tts_node(self, agent_obj, text, model_settings):
+        self.calls.append((agent_obj, model_settings))
+        async for piece in text:
+            self.received.append(piece)
+            self.pulled_at_receipt.append(self.pulled)
+            yield "frame:" + piece
+
+
+def _base_transcription_node(self, text, model_settings):
+    return "base-transcription-node"
+
+
+def _base_tts_node(self, text, model_settings):
+    return _Agent.default.tts_node(self, text, model_settings)
+
+
+async def _drain():
+    for _ in range(30):
+        await asyncio.sleep(0)
+
+
+class _WiredCase(unittest.TestCase):
+    """Base: a fresh agent.py imported against the faithful fakes."""
+
+    @classmethod
+    def setUpClass(cls):
+        voice_io = importlib.import_module("livekit.agents.voice.io")
+        voice = importlib.import_module("livekit.agents.voice")
+        agents = importlib.import_module("livekit.agents")
+        voice_io.TextOutput = _FakeTextOutput
+        for holder in (voice, agents):
+            holder.TextOutput = _FakeTextOutput
+            holder.io = voice_io
+        sys.modules["livekit.agents.io"] = voice_io
+        cls._first_agent = sys.modules.get("agent")
+        sys.modules.pop("agent", None)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            cls.mod = importlib.import_module("agent")
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.modules.pop("agent", None)
+        if cls._first_agent is not None:
+            sys.modules["agent"] = cls._first_agent
+
+    def setUp(self):
+        _AgentSession.instances.clear()
+        _FakeTurnLogger.instances.clear()
+        self.default = _DefaultTtsNode()
+        self.original = _OriginalSink()
+        for patcher in (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(self.mod, "load_config", mock.Mock(return_value=_cfg())),
+            mock.patch.object(self.mod, "TurnLogger", _FakeTurnLogger),
+            mock.patch.object(_Agent, "default", self.default, create=True),
+            mock.patch.object(_Agent, "tts_node", _base_tts_node, create=True),
+            mock.patch.object(
+                _Agent, "transcription_node", _base_transcription_node, create=True
+            ),
+            mock.patch.object(
+                _AgentSession, "start", self._start(self.original), create=True
+            ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def _start(sink):
+        async def start(session, agent=None, *, room=None, **kwargs):
+            session.started.append({"agent": agent, "room": room, **kwargs})
+            # Room I/O sets the transcription output while the session starts.
+            session.output = _FakeOutput(sink)
+
+        return start
+
+    async def _enter(self):
+        await self.mod.entrypoint(_ctx())
+        session = _AgentSession.instances[-1]
+        (started,) = session.started
+        return session, started["agent"]
+
+    @staticmethod
+    async def _stream(chunks, state=None):
+        for chunk in chunks:
+            if state is not None:
+                state.pulled += 1
+            yield chunk
+
+    async def _speak(self, agent_obj, chunks, settings=None):
+        settings = settings if settings is not None else object()
+        result = agent_obj.tts_node(self._stream(chunks, self.default), settings)
+        if inspect.isawaitable(result):
+            result = await result
+        frames = []
+        async for frame in result:
+            frames.append(frame)
+        return frames, settings
+
+
+REPLY_CHUNKS = [
+    "**Dobro** došli! ",
+    "Kako si? [[en: How are ",
+    "you?]] Try that in English.",
+]
+REPLY = "".join(REPLY_CHUNKS)
+
+
+def _speech(text):
+    from speech_text import clean_reply
+
+    return clean_reply(text).speech
+
+
+class TutorAgentTtsTests(_WiredCase):
+    def test_v09_ac_5_agent_is_a_subclass_with_its_own_tts_node(self):
+        async def go():
+            return await self._enter()
+
+        _, agent_obj = asyncio.run(go())
+        self.assertIsInstance(agent_obj, _Agent)
+        self.assertIsNot(type(agent_obj), _Agent)
+        self.assertIsNot(type(agent_obj).tts_node, _base_tts_node)
+
+    def test_v09_ac_5_tts_node_gives_the_default_node_the_cleaned_text(self):
+        async def go():
+            _, agent_obj = await self._enter()
+            return agent_obj, await self._speak(agent_obj, REPLY_CHUNKS)
+
+        agent_obj, (frames, settings) = asyncio.run(go())
+        self.assertNotEqual(_speech(REPLY), REPLY)
+        self.assertEqual("".join(self.default.received).strip(), _speech(REPLY))
+        self.assertEqual(frames, ["frame:" + p for p in self.default.received])
+        ((called_agent, called_settings),) = self.default.calls
+        self.assertIs(called_agent, agent_obj)
+        self.assertIs(called_settings, settings)
+
+    def test_v09_ac_5_tts_node_lets_finished_sentences_out_before_the_reply_ends(self):
+        chunks = ["**Dobro** došli! ", "Kako si? ", "Ja sam _Ana_. ", "Drago mi je."]
+
+        async def go():
+            _, agent_obj = await self._enter()
+            await self._speak(agent_obj, chunks)
+
+        asyncio.run(go())
+        self.assertNotEqual(_speech("".join(chunks)), "".join(chunks))
+        self.assertEqual("".join(self.default.received).strip(), _speech("".join(chunks)))
+        self.assertLess(self.default.pulled_at_receipt[0], len(chunks))
+
+    def test_v09_ac_5_each_reply_gets_a_fresh_cleaner_in_tts_node(self):
+        chunks = ["**Dobro** došli! ", "Kako si?"]
+
+        async def go():
+            _, agent_obj = await self._enter()
+            await self._speak(agent_obj, chunks)
+            first = "".join(self.default.received)
+            self.default.received.clear()
+            await self._speak(agent_obj, chunks)
+            return first, "".join(self.default.received)
+
+        first, second = asyncio.run(go())
+        self.assertNotEqual(_speech("".join(chunks)), "".join(chunks))
+        self.assertEqual(first.strip(), _speech("".join(chunks)))
+        self.assertEqual(second.strip(), _speech("".join(chunks)))
+        self.assertNotEqual(second.strip(), "")
+
+    def test_v09_ac_5_removed_english_is_logged_at_info_level(self):
+        from speech_text import clean_reply
+
+        dropped = clean_reply(REPLY).dropped_english
+        self.assertTrue(dropped, "precondition: the reply holds an English sentence")
+
+        async def go():
+            _, agent_obj = await self._enter()
+            await self._speak(agent_obj, REPLY_CHUNKS)
+
+        with self.assertLogs("voice-agent", level="INFO") as logs:
+            asyncio.run(go())
+        for sentence in dropped:
+            with self.subTest(sentence=sentence):
+                hits = [r for r in logs.records if sentence in r.getMessage()]
+                self.assertTrue(hits, f"no log record names {sentence!r}")
+                self.assertTrue(any(r.levelno == logging.INFO for r in hits))
+        spoken = "".join(self.default.received)
+        for sentence in dropped:
+            self.assertNotIn(sentence, spoken)
+
+
+class TutorAgentTranscriptionTests(_WiredCase):
+    def test_v09_ac_5_transcription_node_is_not_overridden(self):
+        async def go():
+            return await self._enter()
+
+        _, agent_obj = asyncio.run(go())
+        cls = type(agent_obj)
+        self.assertIs(cls.transcription_node, _base_transcription_node)
+        for klass in cls.__mro__:
+            if klass is _Agent:
+                break
+            self.assertNotIn("transcription_node", vars(klass), klass)
+        self.assertNotIn("transcription_node", vars(agent_obj))
+
+    def test_v09_ac_5_transcription_output_is_wrapped_around_the_original(self):
+        async def go():
+            session, _ = await self._enter()
+            return session.output.transcription
+
+        wrapper = asyncio.run(go())
+        self.assertIsNot(wrapper, self.original)
+        self.assertIsInstance(wrapper, _FakeTextOutput)
+        self.assertIs(wrapper.next_in_chain, self.original)
+
+    def test_v09_ac_5_wrapper_passes_the_cleaned_text_then_flushes_the_original(self):
+        async def go():
+            session, _ = await self._enter()
+            wrapper = session.output.transcription
+            for chunk in REPLY_CHUNKS:
+                await wrapper.capture_text(chunk)
+            wrapper.flush()
+            await _drain()
+
+        asyncio.run(go())
+        self.assertEqual(self.original.texts().strip(), _speech(REPLY))
+        self.assertEqual(self.original.flushes(), 1)
+        self.assertEqual(self.original.events[-1], ("flush",))
+
+    def test_v09_ac_5_wrapper_starts_a_fresh_cleaner_after_each_flush(self):
+        chunks = ["**Dobro** došli! ", "Kako si?"]
+
+        async def go():
+            session, _ = await self._enter()
+            wrapper = session.output.transcription
+            seen = []
+            for _ in range(2):
+                self.original.events.clear()
+                for chunk in chunks:
+                    await wrapper.capture_text(chunk)
+                wrapper.flush()
+                await _drain()
+                seen.append((self.original.texts().strip(), self.original.flushes()))
+            return seen
+
+        seen = asyncio.run(go())
+        expected = _speech("".join(chunks))
+        self.assertNotEqual(expected, "".join(chunks))
+        self.assertEqual(seen, [(expected, 1), (expected, 1)])
+
+    def test_v09_ac_5_wrapper_keeps_the_original_attached(self):
+        async def go():
+            session, _ = await self._enter()
+            return session.output.transcription
+
+        wrapper = asyncio.run(go())
+        # The session's setter detached the original and attached the wrapper.
+        self.assertEqual(self.original.events, [("detached",), ("attached",)])
+        wrapper.on_detached()
+        self.assertEqual(self.original.events[-1], ("detached",))
+        wrapper.on_attached()
+        self.assertEqual(self.original.events[-1], ("attached",))
+
+    def test_v09_ac_5_no_transcription_output_is_left_alone_without_failing(self):
+        with mock.patch.object(_AgentSession, "start", self._start(None), create=True):
+
+            async def go():
+                session, _ = await self._enter()
+                return session.output.transcription
+
+            self.assertIsNone(asyncio.run(go()))
+
+
 if __name__ == "__main__":
     unittest.main()
