@@ -385,3 +385,76 @@ describe("B27 what stays", () => {
     expect(result.exerciseCount).toBe(2);
   });
 });
+
+describe("B27 review follow-ups", () => {
+  it("B27-AC-1 review status: each row's reviewStatus comes from its skill, or from the instructions", async () => {
+    for (const instructionsStatus of ["unreviewed", "reviewed"] as const) {
+      const course = b27Course({ instructions: true, s2Review: "reviewed" });
+      (course as unknown as { instructions: { reviewStatus: string } }).instructions.reviewStatus = instructionsStatus;
+      await b27Seed(course);
+      const rows = await b27Read();
+      for (const id of ["b27-s1-vocab-1", "b27-s1-vocab-2", "b27-s1-sentence-1"]) {
+        expect(b27ById(rows, id).reviewStatus).toBe("unreviewed");
+      }
+      for (const id of ["b27-s2-vocab-1", "b27-s2-vocab-2", "b27-s2-sentence-1", "b27-s2-sentence-2"]) {
+        expect(b27ById(rows, id).reviewStatus).toBe("reviewed");
+      }
+      for (const k of B27_KEYS) expect(b27ById(rows, `instruction-${k}`).reviewStatus).toBe(instructionsStatus);
+      await handle?.close();
+      handle = undefined;
+    }
+  });
+
+  it("B27-AC-2 nearest earlier skill: the nearest skill before the sentence's own wins, a later skill's word is left out", async () => {
+    const course = b27Course({
+      s1Sentences: [{ bs: "Imam kuću.", en: "I have a house.", words: ["mačka", "kuća", "ptica"] }],
+    });
+    (course as unknown as { units: { skills: unknown[] }[] }).units[1]!.skills.push({
+      id: "b27-s3",
+      order: 2,
+      title: "Skill 3",
+      titleEn: "Skill 3 en",
+      grammarTip: "tip",
+      reviewStatus: "unreviewed",
+      lessons: [],
+      vocab: [{ bs: "ptica", en: "bird" }],
+      sentences: [{ bs: "Kuća i ptica.", en: "House and bird.", words: ["kuća", "ptica", "pas"] }],
+    });
+    await b27Seed(course);
+    const rows = await b27Read();
+    // kuća is in s1 and s2 (not s3): from s3 the nearest earlier skill s2 wins, then s3's own ptica, then pas from s1
+    expect(b27ById(rows, "b27-s3-sentence-1").words).toEqual(["b27-s2-vocab-2", "b27-s3-vocab-1", "b27-s1-vocab-2"]);
+    // mačka (s2) and ptica (s3) are later skills for s1: left out
+    expect(b27ById(rows, "b27-s1-sentence-1").words).toEqual(["b27-s1-vocab-1"]);
+  });
+
+  it("B27-AC-3 audio parity with B22: the audioHash entry, then every other voice's entries by manifest order, as an exercise gets", async () => {
+    const manifest: AudioManifest = {
+      "b27-h-hit": b27Entry("g.mp3", "kuća", B27_GORAN),
+      v1: b27Entry("v1.mp3", "kuća", B27_VESNA),
+      v2: b27Entry("v2.mp3", "kuća", B27_VESNA),
+      g2: b27Entry("g2.mp3", "kuća", B27_GORAN),
+    };
+    const expected = [
+      { voice: B27_GORAN, url: `${B27_BASE}/g.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/v1.mp3` },
+      { voice: B27_VESNA, url: `${B27_BASE}/v2.mp3` },
+    ];
+    await b27Seed(
+      b27Course({ s1Vocab: [{ bs: "kuća", en: "house", audioHash: "b27-h-hit" }, { bs: "pas", en: "dog" }] }),
+      manifest,
+      B27_BASE,
+    );
+    const rows = await b27Read();
+    const exRows = await handle!.db.select().from(b27Schema.exercises);
+    const ex = exRows.find((r) => r.id === "b27-s1-e1")!;
+    expect((ex.payload as unknown as { audio?: B27Voice[] }).audio).toEqual(expected);
+    expect(b27ById(rows, "b27-s1-vocab-1").audio).toEqual(expected);
+  });
+
+  it("B27-AC-2 normalisation by C11's rule: whitespace is part of the edge class, so \"pas! ?\" names pas", async () => {
+    await b27Seed(b27Course({ s2Sentences: [{ bs: "x", en: "x", words: ["pas! ?"] }] }));
+    const rows = await b27Read();
+    expect(b27ById(rows, "b27-s2-sentence-1").words).toEqual(["b27-s1-vocab-2"]);
+  });
+});
