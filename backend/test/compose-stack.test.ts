@@ -83,6 +83,14 @@ function service(name: string): any {
   return svc;
 }
 
+// D11: backend and voice-agent build from compose/compose.build.yaml, not compose.yaml.
+function buildService(name: string): any {
+  const doc = parseYaml(readCompose("compose.build.yaml"));
+  const svc = doc?.services?.[name];
+  if (!svc) throw new Error(`compose.build.yaml has no service ${name}`);
+  return svc;
+}
+
 // environment / build args as a map or a list of KEY=VALUE
 function kv(v: any): Record<string, string> {
   const out: Record<string, string> = {};
@@ -205,7 +213,7 @@ describe("D07-AC-2: postgres, backend and voice-agent", () => {
   });
 
   it("D07-AC-2: backend builds from backend/Dockerfile with the repository root as its context", () => {
-    const b = buildOf(service("backend"));
+    const b = buildOf(buildService("backend"));
     expect(b.context).toBe(repoRoot);
     expect(b.dockerfile).toBe(resolve(repoRoot, "backend/Dockerfile"));
     expect(existsSync(b.dockerfile)).toBe(true);
@@ -224,7 +232,7 @@ describe("D07-AC-2: postgres, backend and voice-agent", () => {
   });
 
   it("D07-AC-2: voice-agent builds from voice-agent/Dockerfile in voice-agent/", () => {
-    const b = buildOf(service("voice-agent"));
+    const b = buildOf(buildService("voice-agent"));
     expect(b.context).toBe(resolve(repoRoot, "voice-agent"));
     expect(b.dockerfile).toBe(resolve(repoRoot, "voice-agent/Dockerfile"));
     expect(existsSync(b.dockerfile)).toBe(true);
