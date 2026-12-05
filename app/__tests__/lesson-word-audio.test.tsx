@@ -383,6 +383,7 @@ describe('Nothing on open', () => {
     const c = load();
     const exercise = (make as () => Exercise)();
     const r = await open(c, (c as any)[name], exercise);
+    expect(nonNullSources().length).toBeGreaterThan(0);
     expect(allSpeakers().length).toBe(name === 'MultipleChoice' ? 1 : 0);
     await r.rerender(c.h((c as any)[name], { exercise, onComplete: jest.fn() }));
     await flush();
