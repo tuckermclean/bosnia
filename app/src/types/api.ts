@@ -62,8 +62,69 @@ export interface Course {
   units: UnitSummary[];
 }
 
+/** How a skill is opened: a fixed first lesson, or a server-side session. */
+export type LessonMode = 'fixed' | 'sessions';
+
 export interface CoursesResponse {
   courses: Course[];
+  lessonMode?: LessonMode;
+}
+
+// ── Sessions (B31) ───────────────────────────────────────────────────────
+
+export interface SessionExercise {
+  id: string;
+  index: number;
+  type: ExerciseType;
+  payload: ExercisePayload;
+  itemIds: string[];
+}
+
+export interface SessionAnswerGrade {
+  index: number;
+  correct: boolean;
+}
+
+export interface Session {
+  id: string;
+  kind: string;
+  skillId: string | null;
+  reviewStatus: 'reviewed' | 'unreviewed';
+  exercises: SessionExercise[];
+  answers: SessionAnswerGrade[];
+  completedAt: string | null;
+}
+
+export interface SessionResponse {
+  session: Session;
+}
+
+export type SessionAnswer =
+  | { choice: string }
+  | { tiles: string[] }
+  | { attempts: ExercisePair[] }
+  | Record<string, never>;
+
+export interface SessionAnswerRequest {
+  index: number;
+  answer: SessionAnswer;
+}
+
+export interface SessionAnswerResponse {
+  correct: boolean;
+  /** The answer string, the pairs, or the target phrase, by exercise type. */
+  expected: unknown;
+}
+
+export interface SessionCompleteResponse {
+  stats: UserStats;
+  passed: boolean;
+  correct: number;
+  wrong: number;
+  total: number;
+  skillComplete: boolean;
+  crownLevel: number;
+  unlockedSkillIds: string[];
 }
 
 // ── Lessons & exercises ──────────────────────────────────────────────────

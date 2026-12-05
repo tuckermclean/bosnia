@@ -18,7 +18,7 @@ import type { ExerciseComponentProps } from './types';
  * pipeline ran without an Azure TTS key — the listen button is disabled
  * rather than attempting (and failing) to play it.
  */
-export function ListenChoose({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
+export function ListenChoose({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const voice = useLessonVoice();
   const voiceLoaded = useLessonVoiceLoaded();
@@ -56,6 +56,7 @@ export function ListenChoose({ exercise, onComplete, slot = 0 }: ExerciseCompone
   function handleCheck() {
     if (!selected) return;
     setChecked(true);
+    onAnswer?.({ choice: selected });
     if (canPlay && autoplay === 'on') startAutoplay(player, { fromStart: true, checkActivation: false });
   }
 

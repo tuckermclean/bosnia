@@ -22,7 +22,7 @@ function makeTiles(words: string[]): Tile[] {
  * the available tiles are `exercise.payload.choices` (already shuffled by the content pipeline, but
  * we defensively shuffle again so repeat attempts don't feel identical).
  */
-export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
+export function WordBank({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const audio = useWordAudio(payload, slot);
   const bankWords = useMemo(() => payload.choices ?? [], [payload.choices]);
@@ -49,6 +49,7 @@ export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentPr
   function handleCheck() {
     if (built.length === 0) return;
     setChecked(true);
+    onAnswer?.({ tiles: built.map((t) => t.word) });
     audio.playAnswerOnCheck(target);
   }
 
