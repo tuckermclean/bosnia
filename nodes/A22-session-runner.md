@@ -98,7 +98,8 @@ The test fails on `main`: there is no session screen, and a skill always opens i
 
 - `app/app/session/[id].tsx`, `app/src/features/session/`: new.
 - `app/src/features/lesson/exercises/` (A06): the optional `onAnswer` in the five components and
-  `ExerciseComponentProps`, and `MatchPairs`' list of attempts.
+  `ExerciseComponentProps`, and `MatchPairs`' list of attempts; and an optional `busy` that shows their Continue
+  busy while the session screen waits for an answer's post.
 - `app/app/(tabs)/home.tsx` (A07): the skill press by lesson mode, with `sessionsApi.create` called directly.
 - `app/src/state/lessonModeStore.ts` (A04): new, the lesson mode.
 - `app/src/api/`, `app/src/hooks/`, `app/src/types/api.ts` (A03): `sessionsApi`, the session hooks, `lessonMode`
