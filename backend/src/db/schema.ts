@@ -30,6 +30,7 @@ export interface ExercisePayload {
   audioUrl?: string;
   wordAudio?: { text: string; audio: { voice: string; url: string }[] }[];
   translationDirection?: "bs->en" | "en->bs";
+  itemIds?: string[];
 }
 
 export interface PerWordScore {
@@ -162,6 +163,21 @@ export const lessonAttempts = pgTable("lesson_attempts", {
   correctCount: integer("correct_count").notNull(),
   total: integer("total").notNull(),
   completedAt: timestamp("completed_at", { withTimezone: true }).defaultNow(),
+});
+
+/** One checked answer. `exercise_id` has no foreign key: sessions store `<sessionId>:<index>` there. */
+export const answerResults = pgTable("answer_results", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  exerciseId: text("exercise_id").notNull(),
+  sessionId: text("session_id"),
+  itemIds: jsonb("item_ids").$type<string[]>().notNull(),
+  itemCorrect: jsonb("item_correct").$type<boolean[] | null>(),
+  correct: boolean("correct").notNull(),
+  answer: jsonb("answer").$type<unknown>(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }).defaultNow(),
 });
 
 // ── AI features ────────────────────────────────────────────────────────

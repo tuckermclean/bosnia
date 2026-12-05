@@ -141,6 +141,40 @@ function resolveAudioUrl(url: string, base: string | undefined): string {
   return root ? `${root}/${name}` : `PLACEHOLDER://${name}`;
 }
 
+/** Trim, lower-case, strip leading/trailing punctuation, collapse inner whitespace. */
+function normaliseItemText(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/^[.,!?;:…"'„“”]+|[.,!?;:…"'„“”]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Pool ids (`<skillId>-vocab-<n>`) of the skill's vocab items an exercise exercises, in vocab order. */
+function matchItemIds(skill: RawSkill, ex: RawExercise): string[] {
+  const vocab = skill.vocab ?? [];
+  if (vocab.length === 0) return [];
+  let side: "bs" | "en" = "bs";
+  let targets: (string | undefined)[] = [];
+  if (ex.type === "multiple_choice") {
+    side = ex.translationDirection === "bs->en" ? "en" : "bs";
+    targets = [ex.answer];
+  } else if (ex.type === "match_pairs") {
+    targets = (ex.pairs ?? []).map((p) => p.bs);
+  } else if (ex.type === "word_bank") {
+    targets = [ex.answer];
+  } else if (ex.type === "listen_choose" || ex.type === "speak") {
+    targets = [ex.targetPhrase];
+  }
+  const wanted = new Set(targets.filter((t): t is string => typeof t === "string").map(normaliseItemText));
+  const ids: string[] = [];
+  vocab.forEach((v, i) => {
+    if (wanted.has(normaliseItemText(v[side]))) ids.push(`${skill.id}-vocab-${i + 1}`);
+  });
+  return ids;
+}
+
 // Same rule as C11's `normalizeWord` (content/src/validate.ts): whitespace is part of the edge class.
 const EDGE_PUNCT = /^[.,!?;:…"'„“”\s]+|[.,!?;:…"'„“”\s]+$/g;
 function normalizeText(t: string): string {
@@ -312,6 +346,7 @@ export async function seedCourse(
             audioUrl,
             ...(wordAudio ? { wordAudio } : {}),
             translationDirection: ex.translationDirection,
+            itemIds: matchItemIds(skill, ex),
           };
 
           await db

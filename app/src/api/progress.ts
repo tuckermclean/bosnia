@@ -1,5 +1,11 @@
 import { api } from './client';
-import type { LessonCompleteRequest, LessonCompleteResponse, ProgressResponse } from '@/types/api';
+import type {
+  AnswerRequest,
+  AnswerResponse,
+  LessonCompleteRequest,
+  LessonCompleteResponse,
+  ProgressResponse,
+} from '@/types/api';
 
 export function getProgress(): Promise<ProgressResponse> {
   return api.get<ProgressResponse>('/progress');
@@ -7,4 +13,8 @@ export function getProgress(): Promise<ProgressResponse> {
 
 export function completeLesson(payload: LessonCompleteRequest): Promise<LessonCompleteResponse> {
   return api.post<LessonCompleteResponse>('/progress/lesson-complete', payload);
+}
+
+export function recordAnswer(body: AnswerRequest): Promise<AnswerResponse> {
+  return api.post<AnswerResponse>('/progress/answer', body);
 }

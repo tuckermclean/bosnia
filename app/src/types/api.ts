@@ -91,6 +91,8 @@ export interface ExercisePayload {
   choices?: string[];
   pairs?: ExercisePair[];
   targetPhrase?: string;
+  /** Vocabulary item ids the exercise tests (seeded server-side). */
+  itemIds?: string[];
   /** May be a real `https://` URL or a `PLACEHOLDER://…` sentinel when no
    * Azure TTS key is configured server-side — treat as non-playable. */
   audioUrl?: string;
@@ -150,6 +152,15 @@ export interface LessonCompleteRequest {
   lessonId: string;
   correctCount: number;
   total: number;
+}
+
+export interface AnswerRequest {
+  exerciseId: string;
+  correct: boolean;
+}
+
+export interface AnswerResponse {
+  recorded: true;
 }
 
 export interface LessonCompleteResponse {
