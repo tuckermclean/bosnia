@@ -68,6 +68,7 @@ export function useSessionRunner(session: Session, startingHearts: number): UseS
     init.current.index >= total || init.current.hearts <= 0 ? 'saving' : 'running',
   );
 
+  const recordedRef = useRef(new Set(session.answers.map((a) => a.index)));
   const heartsRef = useRef(init.current.hearts);
   const answeredRef = useRef(init.current.recorded);
   const busyRef = useRef(false);
@@ -157,7 +158,8 @@ export function useSessionRunner(session: Session, startingHearts: number): UseS
       }
       busyRef.current = false;
       setBusy(false);
-      const next = index + 1;
+      let next = index + 1;
+      while (next < total && recordedRef.current.has(next)) next++;
       setCurrentIndex(next);
       if (heartsRef.current <= 0 || next >= total) void finish();
     },
