@@ -553,5 +553,30 @@ describe("B29 learner memory with a database", () => {
       expect(s.lastPromoted).toBe("2026-03-10");
       expect(s.recent).toBe("1");
     });
+
+    it("B29-AC-6: loadMemory returns only the given learner's rows, not another learner's", async () => {
+      const a = await register("m29j-a@example.com");
+      const b = await register("m29j-b@example.com");
+      vi.setSystemTime(new Date("2026-03-10T10:00:00Z"));
+      await answer(a.token, "m29-e-ghost", true); // A sees matchIds[0] only
+      vi.setSystemTime(new Date("2026-03-10T11:30:00Z"));
+      await answer(b.token, "m29-e-match", false); // B sees both items
+      const m = await loadMemory(dbHandle.db, a.userId, [matchIds[0]!, matchIds[1]!]);
+      expect(m.size).toBe(1);
+      expect(m.has(matchIds[1]!)).toBe(false);
+      const s = m.get(matchIds[0]!)!;
+      expect(s.strength).toBe(2);
+      expect(s.lastSeen.getTime()).toBe(new Date("2026-03-10T10:00:00Z").getTime());
+    });
+
+    it("B29-AC-6: loadMemory returns only the items asked for", async () => {
+      const { token, userId } = await register("m29k@example.com");
+      vi.setSystemTime(new Date("2026-03-10T10:00:00Z"));
+      await answer(token, "m29-e-match", true); // sees both items
+      const m = await loadMemory(dbHandle.db, userId, [matchIds[0]!]);
+      expect(m.size).toBe(1);
+      expect(m.has(matchIds[0]!)).toBe(true);
+      expect(m.has(matchIds[1]!)).toBe(false);
+    });
   });
 });
