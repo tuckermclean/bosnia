@@ -220,7 +220,7 @@ export function buildExercise(
 
   if (spec.type === "multiple_choice" || spec.type === "match_pairs" || spec.type === "word_bank") {
     const wordAudio: { text: string; audio: Audio[] }[] = [];
-    for (const s of bosnian) {
+    for (const s of strings) {
       if (wordAudio.some((e) => e.text === s)) continue;
       const owner = context.find((i) => i.bs === s && hasRecording(i));
       if (owner) wordAudio.push({ text: s, audio: owner.audio });
