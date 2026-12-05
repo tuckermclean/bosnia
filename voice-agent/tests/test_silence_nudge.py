@@ -408,5 +408,49 @@ class NudgeCallTests(unittest.TestCase):
         self.assertTrue(any("closing" in line for line in logs.output), logs.output)
 
 
+# ---------------------------------------------------------------- slice 2
+class OtherStateCancelsTests(_WatchCase):
+    def start(self):
+        watch = self.make()
+        watch.reply("Kako se zoveš?")
+        watch.agent_state("listening")
+        watch.user_state("listening")
+        self.assertEqual(len(self.clock.pending), 1)
+        return watch
+
+    def test_v13_ac_3_any_other_agent_state_cancels_the_wait(self):
+        for state in ("idle", "initializing"):
+            watch = self.start()
+            handle = self.clock.waits[-1][2]
+            count = len(self.clock.waits)
+            watch.agent_state(state)
+            self.assertTrue(handle.cancelled, state)
+            self.assertEqual(self.clock.pending, [], state)
+            self.assertEqual(len(self.clock.waits), count, state)
+            self.assertEqual(self.fired, [], state)
+            watch.agent_state("listening")
+            self.assertEqual(len(self.clock.waits), count + 1, state)
+            self.assertEqual(
+                [w[0] for w in self.clock.pending], [self.DELAY], state
+            )
+
+
+class ReplyWithoutQuestionCancelsTests(_WatchCase):
+    def test_v13_ac_2_a_reply_without_a_question_cancels_the_wait(self):
+        for text in ("Bravo! Tako je.", "Dobro. [[en: Is that right?]]"):
+            watch = self.make()
+            watch.reply("Kako se zoveš?")
+            watch.agent_state("listening")
+            watch.user_state("listening")
+            self.assertEqual(len(self.clock.pending), 1, text)
+            handle = self.clock.waits[-1][2]
+            count = len(self.clock.waits)
+            watch.reply(text)
+            self.assertTrue(handle.cancelled, text)
+            self.assertEqual(self.clock.pending, [], text)
+            self.assertEqual(len(self.clock.waits), count, text)
+            self.assertEqual(self.fired, [], text)
+
+
 if __name__ == "__main__":
     unittest.main()
