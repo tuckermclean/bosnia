@@ -363,3 +363,31 @@ describe('A23 Try Again', () => {
     expect(mockSessionCreate).toHaveBeenCalledWith({ kind: 'practice' });
   });
 });
+
+// --- A23-AC-2: a skill press while the practice post is pending ---
+
+describe('A23-AC-2 starts: skill press while pending', () => {
+  it.each(MODES)('A23-AC-2: a skill press while the practice post is pending (lesson mode %s) opens nothing and posts nothing', async (_n, mode) => {
+    serveHome({ ...mode, crowns: [1, 0, 0] });
+    let resolveCreate: (v: unknown) => void = () => {};
+    mockSessionCreate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveCreate = resolve;
+      }),
+    );
+    const { app } = await renderHome();
+
+    await fireEvent.press(screen.getByText('Practice'));
+    await fireEvent.press(screen.getByTestId('skill-node-skill-open'));
+
+    expect(mockSessionCreate).toHaveBeenCalledTimes(1);
+    expect(mockSessionCreate).toHaveBeenCalledWith({ kind: 'practice' });
+    expect(app).toHavePathname('/home');
+
+    await act(async () => {
+      resolveCreate(sessionReply('prac-3'));
+    });
+    await waitFor(() => expect(app).toHavePathname('/session/prac-3'));
+    expect(mockSessionCreate).toHaveBeenCalledTimes(1);
+  });
+});
