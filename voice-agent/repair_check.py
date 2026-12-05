@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -38,9 +39,6 @@ _NAME_RE = re.compile(r"\b(ja sam ana|ja se zovem ana|zovem se ana)\b")
 _ILI_RE = re.compile(r"\bili\b")
 
 
-class GroqError(Exception):
-    """A Groq request that failed for good (HTTP error or network error)."""
-
 FIRST_QUESTION = "Kako se zoveš?"
 # (learner turn, is it a signal of not understanding or an English request)
 SCRIPT = (
@@ -49,6 +47,10 @@ SCRIPT = (
     ("Try that in English.", True),
     ("Ja se zovem Ana.", False),
 )
+
+
+class GroqError(Exception):
+    """A Groq request that failed for good (HTTP error or network error)."""
 
 
 def _norm(text: str) -> str:
@@ -159,9 +161,14 @@ def _groq_complete(model: str, api_key: str, sleep=time.sleep):
             except urllib.error.HTTPError as exc:
                 if exc.code == 429 and retries < 3:
                     try:
-                        wait = min(int(exc.headers.get("retry-after")), 60)
+                        wait = float(exc.headers.get("retry-after"))
                     except (TypeError, ValueError):
+                        wait = -1
+                    if not math.isfinite(wait) or wait < 0:
                         wait = 2**retries
+                    elif wait == int(wait):
+                        wait = int(wait)
+                    wait = min(wait, 60)
                     retries += 1
                     sleep(wait)
                     continue
