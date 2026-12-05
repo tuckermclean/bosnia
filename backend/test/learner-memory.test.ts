@@ -104,6 +104,33 @@ describe("B29 Leitner scheme", () => {
     });
     expect(s.recent).toBe("11001");
   });
+
+  it("B29-AC-1: under a zone far from UTC, promotion is once per UTC day, not per local day", () => {
+    const hadTZ = Object.prototype.hasOwnProperty.call(process.env, "TZ");
+    const oldTZ = process.env.TZ;
+    try {
+      for (const [zone, localDay] of [
+        ["America/Los_Angeles", 9],
+        ["Pacific/Kiritimati", 10],
+      ] as const) {
+        process.env.TZ = zone;
+        const day = new Date("2026-03-10T02:00:00Z").getDate();
+        if (day !== localDay) throw new Error(`the ${zone} time zone did not take effect (local day is ${day})`);
+        const s1 = scheme.update(scheme.initial(), true, new Date("2026-03-10T23:30:00Z"));
+        const s2 = scheme.update(s1, true, new Date("2026-03-11T00:30:00Z"));
+        expect(s2.strength).toBe(3);
+        expect(s2.lastPromoted).toBe("2026-03-11");
+      }
+      process.env.TZ = "America/Los_Angeles";
+      const t1 = scheme.update(scheme.initial(), true, new Date("2026-03-10T01:00:00Z"));
+      const t2 = scheme.update(t1, true, new Date("2026-03-10T07:30:00Z"));
+      expect(t2.strength).toBe(2);
+      expect(t2.lastPromoted).toBe("2026-03-10");
+    } finally {
+      if (hadTZ) process.env.TZ = oldTZ;
+      else delete process.env.TZ;
+    }
+  });
 });
 
 describe("B29 due and weak", () => {
@@ -384,6 +411,28 @@ describe("B29 learner memory with a database", () => {
       await dbHandle.db.execute(sql`delete from learner_items`);
       const result = await backfillMemory(dbHandle.db);
       expect(result).toEqual({ users: 2, rows: 3 });
+      expect(JSON.stringify(await memoryRows())).toBe(JSON.stringify(live));
+    });
+
+    it("B29-AC-5: backfillMemory replaces a user's existing rows, corrupt ones and leftovers alike", async () => {
+      const { a } = await liveHistory();
+      const live = await memoryRows();
+      const own = (await dbHandle.db.execute(sql`select item_id from learner_items where user_id = ${a.userId}`)) as unknown;
+      const answered = rowsOf(own).map((r) => r.item_id as string);
+      const spare = rowsOf(await dbHandle.db.execute(sql`select id from pool_items order by id`))
+        .map((r) => r.id as string)
+        .filter((id) => !answered.includes(id));
+      expect(spare).toHaveLength(1);
+      await dbHandle.db.execute(
+        sql`update learner_items set strength = 5, recent = '11111', next_due = '2030-01-01T00:00:00Z', last_promoted = '2030-01-01'
+            where user_id = ${a.userId} and item_id = ${answered[0]!}`,
+      );
+      await dbHandle.db.execute(
+        sql`insert into learner_items (user_id, item_id, strength, last_seen, next_due, last_promoted, recent)
+            values (${a.userId}, ${spare[0]!}, 4, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', '2026-01-01', '111')`,
+      );
+      expect(JSON.stringify(await memoryRows())).not.toBe(JSON.stringify(live));
+      await backfillMemory(dbHandle.db);
       expect(JSON.stringify(await memoryRows())).toBe(JSON.stringify(live));
     });
 
