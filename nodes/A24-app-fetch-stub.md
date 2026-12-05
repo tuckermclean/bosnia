@@ -9,14 +9,16 @@
 
 ## Purpose
 
-`AGENTS.md` says no test uses the network, but in the app's jest suite the global `fetch` is Node's own: the
-`jest-expo` preset (A01's `jest` key in `app/package.json`) does not replace it. So an app test that renders a
-screen calling the API client (A03) without mocking `@/api` or `fetch` sends a real request. Since B26 the lesson
-runner posts each answered exercise with `void progressApi.recordAnswer(...).catch(() => {})`, so
+`AGENTS.md` says no test uses the network, but nothing in the app's jest config guards the global `fetch`. Under
+the installed `jest-expo` preset (A01's `jest` key in `app/package.json`) the preset's own setup file replaces it
+with `expo/fetch` on a stubbed native module (`expo/src/winter`): that `fetch` opens no connection and resolves with
+an empty response (no `status`), which A03's client turns into an `ApiError`. So an app test that renders a screen
+calling the API client (A03) without mocking `@/api` or `fetch` gets a silent, meaningless answer instead of a
+plain failure, and it would reach a real server if a later preset stopped replacing `fetch` with a stub. Since B26
+the lesson runner posts each answered exercise with `void progressApi.recordAnswer(...).catch(() => {})`, so
 `app/src/features/lesson/__tests__/lesson-runner.test.tsx`, `app/__tests__/lesson-voice.test.tsx` and
 `app/__tests__/lesson-autoplay.test.tsx` call `fetch('http://localhost:3000/api/progress/answer')` for each
-answer. With nothing on port 3000 the request fails, the runner swallows the error and the suites pass; on a dev
-machine with a backend on port 3000 they write real answers.
+answer; the runner swallows the error and the suites pass.
 
 With this node, `app/package.json`'s `jest` key has a `setupFiles` entry, `<rootDir>/jest.setup.ts`, which jest
 runs in every app test file after the preset's own setup files. It sets `globalThis.fetch` to a function that
@@ -24,8 +26,8 @@ opens no connection and returns a rejected promise: an `Error` whose message nam
 that the test did not mock `fetch`. A test that needs `fetch` mocks it as the app's tests do today (assigning
 `globalThis.fetch`, or `jest.spyOn(globalThis, 'fetch')`), and gets its mock's answers. Through the API client the
 rejection reaches the caller as A03's `NetworkError` with the stub's error as its `cause`, as an unreachable
-backend does today, so the lesson runner's quiet post and every existing test behave as they do now. No existing
-test line changes.
+backend does in the app, so the lesson runner's quiet post and every existing test behave as they do now. No
+existing test line changes.
 
 ## Tests
 
@@ -45,9 +47,9 @@ is mocked (as `app/__tests__/web-auth.test.tsx` mocks it) so that the API client
 - **The config.** `app/package.json`'s `jest.setupFiles` contains `<rootDir>/jest.setup.ts`, and its `preset` is
   still `jest-expo`.
 
-Today the rejection, API-client and config cases fail: with no stub, Node's `fetch` rejects with
-`TypeError: fetch failed` (which names no URL) when nothing listens, or resolves when a server does. The own-mock
-and reset cases pass today and must keep passing.
+Today the rejection, API-client, reset and config cases fail, and so does the spy case's last step (the stub after
+`mockRestore()`): with no stub, the preset's `expo/fetch` resolves with an empty response, which the API client
+turns into an `ApiError`. The case that assigns `globalThis.fetch` passes today and must keep passing.
 
 ## Changes
 
