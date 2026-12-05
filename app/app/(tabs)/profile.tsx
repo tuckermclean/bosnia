@@ -1,11 +1,12 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TouchableWithoutFeedback, View } from 'react-native';
 import { Button, Card, HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
 import { useCourses } from '@/hooks/useCourses';
 import { deriveLearnerLevel } from '@/features/tutor/level';
 import { useHintsSetting } from '@/features/tutor/hintsSetting';
 import { useProgress } from '@/hooks/useProgress';
 import { useAuthStore } from '@/state/authStore';
+import { useAutoplay, useAutoplayStore } from '@/state/autoplayStore';
 import { useLessonVoice, useLessonVoiceStore, type LessonVoice } from '@/state/lessonVoiceStore';
 import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
 import { MAX_HEARTS } from '@/constants';
@@ -23,6 +24,8 @@ export default function ProfileScreen() {
 
   const lessonVoice = useLessonVoice();
   const setLessonVoice = useLessonVoiceStore((s) => s.setVoice);
+  const { autoplay } = useAutoplay();
+  const setAutoplay = useAutoplayStore((s) => s.setAutoplay);
   const coursesQuery = useCourses();
   const hintsSetting = useHintsSetting(deriveLearnerLevel(coursesQuery.data));
 
@@ -76,6 +79,24 @@ export default function ProfileScreen() {
             })}
           </View>
           <Text style={styles.statLabel}>Alternate plays the female and the male voice in turn.</Text>
+          {/* One element is the switch: TouchableWithoutFeedback puts its press handlers, role, label and
+              state on the View it wraps, and the View keeps its own aria-checked for the web. */}
+          <TouchableWithoutFeedback
+            accessibilityRole="switch"
+            accessibilityLabel="Play audio automatically"
+            accessibilityState={{ checked: autoplay === 'on' }}
+            onPress={() => void setAutoplay(autoplay === 'on' ? 'off' : 'on')}
+          >
+            <View aria-checked={autoplay === 'on'} style={styles.hintsRow}>
+              <Text style={styles.hintsLabel}>Play audio automatically</Text>
+              <View style={[styles.track, autoplay === 'on' && styles.trackOn]}>
+                <View style={[styles.thumb, autoplay === 'on' && styles.thumbOn]} />
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
+          <Text style={styles.statLabel}>
+            Plays each phrase when an exercise opens and the answer after Check. Tapping a word always plays it.
+          </Text>
         </Card>
         {coursesQuery.data !== undefined && hintsSetting.ready && hintsSetting.applies && (
           <Card style={styles.hintsCard} padded>
@@ -124,6 +145,10 @@ const styles = StyleSheet.create({
     backgroundColor: color.white,
   },
   optionSelected: { borderColor: color.blue500, backgroundColor: color.blue50 },
+  track: { width: 51, height: 31, borderRadius: 16, padding: 2, backgroundColor: color.gray200, justifyContent: 'center' },
+  trackOn: { backgroundColor: color.blue500 },
+  thumb: { width: 27, height: 27, borderRadius: 14, backgroundColor: color.white },
+  thumbOn: { alignSelf: 'flex-end' },
   optionLabel: { fontSize: fontSize.sm, color: color.gray800 },
   hintsCard: { gap: spacing.xxs },
   hintsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

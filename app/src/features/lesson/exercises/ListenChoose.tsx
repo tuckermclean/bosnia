@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import { chooseAudioUrl } from '@/utils/voices';
-import { useLessonVoice } from '@/state/lessonVoiceStore';
+import { useLessonVoice, useLessonVoiceLoaded } from '@/state/lessonVoiceStore';
+import { useAutoplay } from '@/state/autoplayStore';
+import { startAutoplay } from '@/utils/autoplay';
 import type { ExerciseComponentProps } from './types';
 
 /**
@@ -19,12 +21,23 @@ import type { ExerciseComponentProps } from './types';
 export function ListenChoose({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const voice = useLessonVoice();
+  const voiceLoaded = useLessonVoiceLoaded();
+  const { autoplay, loaded: autoplayLoaded } = useAutoplay();
   const chosenUrl = chooseAudioUrl(payload, voice, slot);
   const canPlay = chosenUrl !== null;
   const player = useAudioPlayer(chosenUrl);
   const status = useAudioPlayerStatus(player);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+  const autoplayed = useRef(false);
+
+  // Play once when the exercise opens, after the settings are read and the player is loaded.
+  useEffect(() => {
+    if (autoplayed.current) return;
+    if (!canPlay || !voiceLoaded || !autoplayLoaded || autoplay !== 'on' || !status.isLoaded) return;
+    autoplayed.current = true;
+    startAutoplay(player);
+  }, [canPlay, voiceLoaded, autoplayLoaded, autoplay, status.isLoaded, player]);
 
   const choices = useMemo(() => payload.choices ?? [], [payload.choices]);
   const isCorrect = checked && selected === payload.answer;
@@ -43,6 +56,7 @@ export function ListenChoose({ exercise, onComplete, slot = 0 }: ExerciseCompone
   function handleCheck() {
     if (!selected) return;
     setChecked(true);
+    if (canPlay && autoplay === 'on') startAutoplay(player, { fromStart: true, checkActivation: false });
   }
 
   function handleContinue() {
