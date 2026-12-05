@@ -133,8 +133,8 @@ function buildPayloadKind(
   const item = items[0];
   if (kind === "match") {
     if (items.length !== 4 || items.some((i) => i.kind !== "word")) return null;
-    if (new Set(items.map((i) => norm(i.bs))).size !== 4) return null;
-    if (new Set(items.map((i) => norm(i.en))).size !== 4) return null;
+    if (new Set(items.map((i) => i.bs.toLowerCase())).size !== 4) return null;
+    if (new Set(items.map((i) => i.en.toLowerCase())).size !== 4) return null;
     const pairs = items.map((i) => ({ bs: i.bs, en: i.en }));
     return { payload: { prompt: "", pairs }, strings: pairs.map((p) => p.bs), tiles: false, showsBs: false };
   }
