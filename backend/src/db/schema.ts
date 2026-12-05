@@ -91,6 +91,20 @@ export const exercises = pgTable("exercises", {
   reviewStatus: text("review_status").$type<ReviewStatus>().notNull().default("unreviewed"),
 });
 
+export type PoolItemKind = "word" | "sentence" | "instruction";
+
+export const poolItems = pgTable("pool_items", {
+  id: text("id").primaryKey(),
+  skillId: text("skill_id").references(() => skills.id),
+  kind: text("kind").$type<PoolItemKind>().notNull(),
+  orderIndex: integer("order_index").notNull(),
+  bs: text("bs").notNull(),
+  en: text("en").notNull(),
+  words: jsonb("words").$type<string[]>().notNull().default([]),
+  audio: jsonb("audio").$type<{ voice: string; url: string }[]>().notNull().default([]),
+  reviewStatus: text("review_status").$type<ReviewStatus>().notNull().default("unreviewed"),
+});
+
 // ── Users & auth ───────────────────────────────────────────────────────
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
