@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | V01, V02, V03, V05, V08, V09, D03, D07 | none | S |
+| now | V01, V02, V03, V05, V08, V09, D03, D07 | V12 | S |
 
 **Owns:** `voice-agent/model_check.py`
 **Resolves:** #77

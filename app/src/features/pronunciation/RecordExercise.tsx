@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   RecordingPresets,
@@ -13,6 +13,9 @@ import { Button, Card } from '@/components';
 import { useSubmitPronunciation } from '@/hooks/usePronunciation';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import { isPlayableAudioUrl } from '@/utils/audio';
+import { startAutoplay } from '@/utils/autoplay';
+import { useAutoplay } from '@/state/autoplayStore';
+import { useLessonVoiceLoaded } from '@/state/lessonVoiceStore';
 import type { PronunciationResult } from '@/types/api';
 
 export interface RecordExerciseProps {
@@ -22,12 +25,14 @@ export interface RecordExerciseProps {
    * configured — the listen button is disabled in that case. */
   audioUrl?: string;
   exerciseId?: string;
+  /** Play the reference once when the exercise opens, if the autoplay setting is on. Off by default. */
+  autoPlay?: boolean;
   onComplete?: (result: PronunciationResult) => void;
 }
 
 type Stage = 'idle' | 'recording' | 'recorded' | 'submitting' | 'result' | 'error';
 
-export function RecordExercise({ targetPhrase, audioUrl, exerciseId, onComplete }: RecordExerciseProps) {
+export function RecordExercise({ targetPhrase, audioUrl, exerciseId, autoPlay = false, onComplete }: RecordExerciseProps) {
   const [stage, setStage] = useState<Stage>('idle');
   const [permissionError, setPermissionError] = useState<string | null>(null);
 
@@ -37,6 +42,18 @@ export function RecordExercise({ targetPhrase, audioUrl, exerciseId, onComplete 
   const canPlayReference = isPlayableAudioUrl(audioUrl);
   const referencePlayer = useAudioPlayer(canPlayReference ? audioUrl : null);
   const referenceStatus = useAudioPlayerStatus(referencePlayer);
+
+  const { autoplay, loaded: autoplayLoaded } = useAutoplay();
+  const voiceLoaded = useLessonVoiceLoaded();
+  const autoplayed = useRef(false);
+
+  useEffect(() => {
+    if (autoplayed.current) return;
+    if (!autoPlay || !canPlayReference || !voiceLoaded || !autoplayLoaded || autoplay !== 'on') return;
+    if (!referenceStatus.isLoaded) return;
+    autoplayed.current = true;
+    startAutoplay(referencePlayer);
+  }, [autoPlay, canPlayReference, voiceLoaded, autoplayLoaded, autoplay, referenceStatus.isLoaded, referencePlayer]);
 
   const submitMutation = useSubmitPronunciation();
 
