@@ -123,6 +123,8 @@ class SilenceWatch:
         self._question = (
             self._delay is not None and not self._nudged and asks_question(text)
         )
+        if not self._question:
+            self._cancel()
         self._maybe_wait()
 
     def learner_turn(self) -> None:
@@ -132,7 +134,7 @@ class SilenceWatch:
 
     def agent_state(self, state: str) -> None:
         self._agent = state
-        if state in ("speaking", "thinking"):
+        if state != "listening":
             self._cancel()
         else:
             self._maybe_wait()
