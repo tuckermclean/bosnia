@@ -35,12 +35,14 @@ export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentPr
   const isCorrect = checked && builtSentence.trim() === target;
 
   function addTile(tile: Tile) {
+    audio.play(tile.word);
     if (checked) return;
     setBank((prev) => prev.filter((t) => t.key !== tile.key));
     setBuilt((prev) => [...prev, tile]);
   }
 
   function removeTile(tile: Tile) {
+    audio.play(tile.word);
     if (checked) return;
     setBuilt((prev) => prev.filter((t) => t.key !== tile.key));
     setBank((prev) => [...prev, tile]);
@@ -69,12 +71,11 @@ export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentPr
             <Pressable
               testID={`built-${tile.key}`}
               onPress={() => removeTile(tile)}
-              disabled={checked}
+              accessibilityState={{ disabled: checked }}
               style={styles.builtTile}
             >
               <Text style={styles.tileLabel}>{tile.word}</Text>
             </Pressable>
-            <WordSpeaker audio={audio} text={tile.word} />
             </View>
           ))
         )}
@@ -86,12 +87,11 @@ export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentPr
           <Pressable
             testID={`bank-${tile.key}`}
             onPress={() => addTile(tile)}
-            disabled={checked}
+            accessibilityState={{ disabled: checked }}
             style={styles.bankTile}
           >
             <Text style={styles.tileLabel}>{tile.word}</Text>
           </Pressable>
-          <WordSpeaker audio={audio} text={tile.word} />
           </View>
         ))}
       </View>

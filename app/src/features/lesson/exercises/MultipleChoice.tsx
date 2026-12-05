@@ -22,6 +22,7 @@ export function MultipleChoice({ exercise, onComplete, slot = 0 }: ExerciseCompo
   const isCorrect = checked && selected === payload.answer;
 
   function handleSelect(choice: string) {
+    audio.play(choice);
     if (checked) return;
     setSelected(choice);
   }
@@ -39,7 +40,9 @@ export function MultipleChoice({ exercise, onComplete, slot = 0 }: ExerciseCompo
   return (
     <View style={styles.container}>
       <View style={styles.row}>
-        <Text style={[styles.prompt, styles.grow]}>{payload.prompt}</Text>
+        <Pressable style={styles.grow} onPress={() => audio.play(payload.prompt)}>
+          <Text style={styles.prompt}>{payload.prompt}</Text>
+        </Pressable>
         <WordSpeaker audio={audio} text={payload.prompt} />
       </View>
       {payload.promptEn ? <Text style={styles.promptHint}>{payload.promptEn}</Text> : null}
@@ -57,7 +60,6 @@ export function MultipleChoice({ exercise, onComplete, slot = 0 }: ExerciseCompo
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected, disabled: checked }}
               onPress={() => handleSelect(choice)}
-              disabled={checked}
               style={[
                 styles.choice,
                 isSelected && styles.choiceSelected,
@@ -75,7 +77,6 @@ export function MultipleChoice({ exercise, onComplete, slot = 0 }: ExerciseCompo
                 {choice}
               </Text>
             </Pressable>
-            <WordSpeaker audio={audio} text={choice} />
             </View>
           );
         })}
