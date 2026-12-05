@@ -1,0 +1,16 @@
+# Override: build the backend and voice agent from this checkout instead of running
+# the published images (compose.yaml). Switch it on with one line in compose/.env:
+#   COMPOSE_FILE=compose.yaml:compose.build.yaml
+# Compose reads it from this folder's .env; run `docker compose up -d --build` here.
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    pull_policy: build
+
+  voice-agent:
+    build:
+      context: ../voice-agent
+      dockerfile: Dockerfile
+    pull_policy: build

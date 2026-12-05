@@ -90,13 +90,52 @@ jobs:
           set_var POSTGRES_PASSWORD "$(openssl rand -hex 24)"
           set_var JWT_ACCESS_SECRET "$(openssl rand -hex 32)"
           set_var JWT_REFRESH_SECRET "$(openssl rand -hex 32)"
+          # Build the backend from this checkout, never a published image.
+          echo 'COMPOSE_FILE=compose.yaml:compose.build.yaml' >> .env
 
       - name: Write a sample lesson audio file
         run: printf 'ID3-D09-sample' > content/audio-out/ci-sample.mp3
 
+      - name: Check the image and build modes
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          # With the override (COMPOSE_FILE from .env): both services build.
+          docker compose config --format json > /tmp/cfg-build.json
+          for svc in backend voice-agent; do
+            jq -e --arg s "$svc" '.services[$s].build != null' /tmp/cfg-build.json >/dev/null \
+              || fail "$svc has no build with the override, found: $(jq -c --arg s "$svc" '.services[$s]' /tmp/cfg-build.json)"
+          done
+          # Default (COMPOSE_FILE=compose.yaml): published images, no build.
+          COMPOSE_FILE=compose.yaml docker compose config --format json > /tmp/cfg-default.json
+          for svc in backend voice-agent; do
+            img=$(jq -r --arg s "$svc" '.services[$s].image // "none"' /tmp/cfg-default.json)
+            [ "$img" = "ghcr.io/tuckermclean/ljiljan-$svc:latest" ] \
+              || fail "$svc image is '$img' by default, want ghcr.io/tuckermclean/ljiljan-$svc:latest"
+            jq -e --arg s "$svc" '.services[$s].build == null' /tmp/cfg-default.json >/dev/null \
+              || fail "$svc has a build by default, found: $(jq -c --arg s "$svc" '.services[$s].build' /tmp/cfg-default.json)"
+          done
+
       - name: Build and boot postgres, backend and web
         working-directory: compose
-        run: docker compose up -d --build --wait postgres backend web
+        shell: bash
+        run: docker compose up -d --build --wait postgres backend web 2>&1 | tee /tmp/up.log
+
+      - name: Check the backend image was built here
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          img=ghcr.io/tuckermclean/ljiljan-backend:latest
+          grep -E "^[^A-Za-z0-9]*Image ${img} +Built *$" /tmp/up.log >/dev/null \
+            || fail "no 'Image $img Built' line in the boot output, found: $(grep -F "$img" /tmp/up.log | tr '\n' '|')"
+          pulls=$(grep 'ljiljan-' /tmp/up.log | grep -E 'Pulling|Pulled' || true)
+          [ -z "$pulls" ] || fail "the boot pulled a ljiljan- image: $pulls"
+          cid=$(docker compose ps -q backend)
+          [ -n "$cid" ] || fail "no running backend container"
+          running=$(docker inspect --format '{{.Image}}' "$cid")
+          local_id=$(docker image inspect --format '{{.Id}}' "$img")
+          [ "$running" = "$local_id" ] \
+            || fail "backend container runs image $running, not the local $img ($local_id)"
 
       - name: Check through Caddy
         run: |
