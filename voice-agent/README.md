@@ -75,6 +75,7 @@ not load `.env` files itself, it only reads `os.environ`.
 | `OPENAI_API_KEY` | yes, if `LLM_PROVIDER=openai` | |
 | `OPENAI_LLM_MODEL` | no | default `gpt-4.1-mini` |
 | `TUTOR_DEFAULT_LEVEL` | no | default `A1`; used when room/job metadata has no `level` |
+| `TUTOR_SILENCE_SECONDS` | no | default `8`; `0` or `off` turns the nudge off; the seconds of silence after a tutor question before the tutor takes the next repair step |
 | `BACKEND_TURNS_URL` | no | if set, each turn is also POSTed here (`tutor_turns`); omit to log to stdout only |
 | `BACKEND_TURNS_TOKEN` | no | sent as `Authorization: Bearer <token>` with `BACKEND_TURNS_URL` |
 

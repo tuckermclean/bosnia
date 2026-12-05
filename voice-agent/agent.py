@@ -15,7 +15,9 @@ Tutor replies are cleaned for speech (V09): `TutorAgent.tts_node` and the
 transcription output wrapper pass each reply through a `ReplyCleaner`, so the
 voice never reads markdown or English glosses and the captions match it.
 With hints on, each English hint of a reply reaches the app on the
-`lk.tutor.hint` data topic (V10; see session_options.py).
+`lk.tutor.hint` data topic (V10; see session_options.py). After a tutor
+question left unanswered for `TUTOR_SILENCE_SECONDS`, the tutor nudges the
+learner once with the next repair step (V13; see silence_nudge.py).
 
 Run with (see README.md for full setup):
 
@@ -60,6 +62,7 @@ from config import VoiceAgentConfig, load_config
 from model_check import fetch_model_ids, run_startup_check
 from prompts import build_system_prompt
 from session_options import HINT_TOPIC, hint_messages, read_hints
+from silence_nudge import SilenceWatch, nudge_callback
 from speech_text import ReplyCleaner
 from turn_logger import TurnLogger
 
@@ -280,6 +283,22 @@ async def entrypoint(ctx: JobContext) -> None:
         backend_token=cfg.backend_turns_token,
     )
 
+    watch = SilenceWatch(
+        cfg.silence_seconds,
+        nudge_callback(session.generate_reply, cfg.silence_seconds)
+        if cfg.silence_seconds
+        else (lambda: None),
+        asyncio.get_running_loop().call_later,
+    )
+
+    @session.on("agent_state_changed")
+    def _on_agent_state(ev: Any) -> None:
+        watch.agent_state(ev.new_state)
+
+    @session.on("user_state_changed")
+    def _on_user_state(ev: Any) -> None:
+        watch.user_state(ev.new_state)
+
     publish_tasks: set[asyncio.Task[None]] = set()
 
     async def _publish_hints(text: str) -> None:
@@ -299,6 +318,10 @@ async def entrypoint(ctx: JobContext) -> None:
         if role not in ("user", "assistant") or not text:
             return  # skip tool calls / handoffs / empty transcripts
         turn_logger.log_turn(role, text, level=level, scenario=scenario)
+        if role == "assistant":
+            watch.reply(text)
+        else:
+            watch.learner_turn()
         if hints and role == "assistant":
             task = asyncio.ensure_future(_publish_hints(text))
             publish_tasks.add(task)

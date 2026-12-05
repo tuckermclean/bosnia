@@ -17,6 +17,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from silence_nudge import DEFAULT_SILENCE_SECONDS, read_silence_seconds
+
 
 DEFAULT_GROQ_LLM_MODEL = "openai/gpt-oss-120b"
 
@@ -88,6 +90,9 @@ class VoiceAgentConfig:
     backend_turns_url: str | None
     backend_turns_token: str | None
 
+    # Seconds of silence after a tutor question before the nudge; None = off.
+    silence_seconds: float | None = DEFAULT_SILENCE_SECONDS
+
 
 def load_config(*, require_livekit: bool = True) -> VoiceAgentConfig:
     """Build the full runtime config.
@@ -151,4 +156,5 @@ def load_config(*, require_livekit: bool = True) -> VoiceAgentConfig:
         default_level=(_env("TUTOR_DEFAULT_LEVEL", "A1") or "A1").upper(),
         backend_turns_url=_env("BACKEND_TURNS_URL"),
         backend_turns_token=_env("BACKEND_TURNS_TOKEN"),
+        silence_seconds=read_silence_seconds(os.environ.get("TUTOR_SILENCE_SECONDS")),
     )
