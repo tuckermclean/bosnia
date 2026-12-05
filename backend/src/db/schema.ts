@@ -218,3 +218,22 @@ export const tutorTurns = pgTable("tutor_turns", {
   textBs: text("text_bs").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+// ── Learner memory ─────────────────────────────────────────────────────
+// One row per user and pool item. item_id has no foreign key: a reseed that
+// drops a pool item must not fail on, or delete, a learner's memory.
+export const learnerItems = pgTable(
+  "learner_items",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    itemId: text("item_id").notNull(),
+    strength: integer("strength").notNull(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
+    nextDue: timestamp("next_due", { withTimezone: true }).notNull(),
+    lastPromoted: text("last_promoted"),
+    recent: text("recent").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);

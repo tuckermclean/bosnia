@@ -113,6 +113,17 @@ CREATE TABLE IF NOT EXISTS answer_results (
   answered_at timestamptz DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS learner_items (
+  user_id text NOT NULL REFERENCES users(id),
+  item_id text NOT NULL,
+  strength integer NOT NULL,
+  last_seen timestamptz NOT NULL,
+  next_due timestamptz NOT NULL,
+  last_promoted text,
+  recent text NOT NULL,
+  PRIMARY KEY (user_id, item_id)
+);
+
 CREATE TABLE IF NOT EXISTS pronunciation_attempts (
   id text PRIMARY KEY,
   user_id text NOT NULL REFERENCES users(id),

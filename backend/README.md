@@ -66,6 +66,17 @@ error naming the variable.
 | `MEMORY_SCHEME` | `leitner` | `leitner` |
 | `LEITNER_INTERVALS_DAYS` | five comma-separated non-negative whole numbers | `0,1,3,7,16` |
 
+## Rebuilding the learner memory
+
+```bash
+npm run backfill-memory -w @bosanski/backend
+```
+
+Run by hand, never at boot or seed. Rebuilds `learner_items` (each learner's
+strength and due time per pool item) from `answer_results`: for every user
+with answers it deletes that user's rows and replays the answers in order,
+then prints the users and rows written. Safe to re-run.
+
 ## Seeding the curriculum
 
 ```bash

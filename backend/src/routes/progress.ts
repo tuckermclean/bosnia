@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { AppDeps } from "../deps.js";
 import { answerResults, exercises, lessons, lessonAttempts, userSkillProgress, userStats } from "../db/schema.js";
 import { HttpError, requireAuth, userIdOf } from "../http.js";
+import { recordMemory } from "../services/memory.js";
 import { findNextSkillId, isSkillUnlocked } from "../services/progression.js";
 
 const MAX_HEARTS = 5;
@@ -105,15 +106,21 @@ export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
       throw new HttpError(403, "Skill is locked");
     }
 
-    await db.insert(answerResults).values({
-      id: randomUUID(),
-      userId,
-      exerciseId,
-      sessionId: null,
-      itemIds: exercise.payload.itemIds ?? [],
-      itemCorrect: null,
-      correct,
-      answer: null,
+    const now = new Date();
+    const itemIds = exercise.payload.itemIds ?? [];
+    await db.transaction(async (tx) => {
+      await tx.insert(answerResults).values({
+        id: randomUUID(),
+        userId,
+        exerciseId,
+        sessionId: null,
+        itemIds,
+        itemCorrect: null,
+        correct,
+        answer: null,
+        answeredAt: now,
+      });
+      await recordMemory(tx, userId, itemIds, null, correct, now);
     });
     return { recorded: true };
   });
