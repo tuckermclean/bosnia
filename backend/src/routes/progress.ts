@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Db } from "../db/client.js";
 import type { AppDeps } from "../deps.js";
 import { answerResults, exercises, lessons, lessonAttempts, userSkillProgress, userStats } from "../db/schema.js";
 import { HttpError, requireAuth, userIdOf } from "../http.js";
@@ -65,6 +66,53 @@ const answerBody = z.object({
   exerciseId: z.string().min(1),
   correct: z.boolean(),
 });
+
+/** Crown and unlock bookkeeping shared by `lesson-complete` and session complete:
+ * the skill's crown goes up by one (capped at 5), it is unlocked, and the next
+ * skill in course order is unlocked if it was not. */
+export async function awardCrown(
+  db: Db,
+  userId: string,
+  skillId: string,
+): Promise<{ crownLevel: number; unlockedSkillIds: string[] }> {
+  const unlockedSkillIds: string[] = [];
+  const existingProgress = await db
+    .select()
+    .from(userSkillProgress)
+    .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, skillId)))
+    .limit(1);
+  const currentCrown = existingProgress[0]?.crownLevel ?? 0;
+  const newCrown = Math.min(MAX_CROWN_LEVEL, currentCrown + 1);
+
+  if (existingProgress[0]) {
+    await db
+      .update(userSkillProgress)
+      .set({ crownLevel: newCrown, unlocked: true })
+      .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, skillId)));
+  } else {
+    await db.insert(userSkillProgress).values({ userId, skillId, crownLevel: newCrown, unlocked: true });
+  }
+
+  const nextSkillId = await findNextSkillId(db, skillId);
+  if (nextSkillId) {
+    const existingNext = await db
+      .select()
+      .from(userSkillProgress)
+      .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, nextSkillId)))
+      .limit(1);
+    if (!existingNext[0]) {
+      await db.insert(userSkillProgress).values({ userId, skillId: nextSkillId, crownLevel: 0, unlocked: true });
+      unlockedSkillIds.push(nextSkillId);
+    } else if (!existingNext[0].unlocked) {
+      await db
+        .update(userSkillProgress)
+        .set({ unlocked: true })
+        .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, nextSkillId)));
+      unlockedSkillIds.push(nextSkillId);
+    }
+  }
+  return { crownLevel: newCrown, unlockedSkillIds };
+}
 
 export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
   const { db } = deps;
@@ -191,41 +239,7 @@ export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
     const allLessonsPassed = skillLessonIds.every((id) => passedLessonIds.has(id));
 
     if (allLessonsPassed) {
-      const existingProgress = await db
-        .select()
-        .from(userSkillProgress)
-        .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, skillId)))
-        .limit(1);
-      const currentCrown = existingProgress[0]?.crownLevel ?? 0;
-      const newCrown = Math.min(MAX_CROWN_LEVEL, currentCrown + 1);
-
-      if (existingProgress[0]) {
-        await db
-          .update(userSkillProgress)
-          .set({ crownLevel: newCrown, unlocked: true })
-          .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, skillId)));
-      } else {
-        await db.insert(userSkillProgress).values({ userId, skillId, crownLevel: newCrown, unlocked: true });
-      }
-
-      const nextSkillId = await findNextSkillId(db, skillId);
-      if (nextSkillId) {
-        const existingNext = await db
-          .select()
-          .from(userSkillProgress)
-          .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, nextSkillId)))
-          .limit(1);
-        if (!existingNext[0]) {
-          await db.insert(userSkillProgress).values({ userId, skillId: nextSkillId, crownLevel: 0, unlocked: true });
-          unlockedSkillIds.push(nextSkillId);
-        } else if (!existingNext[0].unlocked) {
-          await db
-            .update(userSkillProgress)
-            .set({ unlocked: true })
-            .where(and(eq(userSkillProgress.userId, userId), eq(userSkillProgress.skillId, nextSkillId)));
-          unlockedSkillIds.push(nextSkillId);
-        }
-      }
+      unlockedSkillIds.push(...(await awardCrown(db, userId, skillId)).unlockedSkillIds);
     }
 
     const finalStats = {

@@ -13,6 +13,8 @@ import { courseRoutes } from "./routes/courses.js";
 import { progressRoutes } from "./routes/progress.js";
 import { pronunciationRoutes } from "./routes/pronunciation.js";
 import { tutorRoutes } from "./routes/tutor.js";
+import { sessionRoutes } from "./routes/sessions.js";
+import { loadLearningSettings, type LearningSettings } from "./learning-settings.js";
 
 /** Max upload size for pronunciation audio clips (see routes/pronunciation.ts). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -30,6 +32,8 @@ export interface BuildAppOptions {
   translateRateLimit?: { max: number; timeWindowMs: number };
   /** Origins allowed by CORS, compared as strings; an empty list allows none. Absent: any origin. */
   corsOrigins?: string[];
+  /** Learning settings; absent: loadLearningSettings(process.env), read once here (an invalid value throws). */
+  learningSettings?: LearningSettings;
 }
 
 export interface ServerSettings {
@@ -58,6 +62,7 @@ export function serverOptions(settings: ServerSettings): BuildAppOptions {
 
 /** Builds the Fastify app with injected deps so tests can supply fakes. */
 export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyInstance {
+  const learningSettings = options.learningSettings ?? loadLearningSettings(process.env);
   const app = Fastify({ logger: options.logger ?? false, ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}), logController: new LogController({ disableRequestLogging: true }) });
 
   app.register(cors, { origin: options.corsOrigins ?? true });
@@ -108,8 +113,9 @@ export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyI
   } else {
     authRoutes(app, deps);
   }
-  courseRoutes(app, deps);
+  courseRoutes(app, deps, learningSettings);
   progressRoutes(app, deps);
+  sessionRoutes(app, deps, learningSettings);
   pronunciationRoutes(app, deps);
   const translateLimit = options.translateRateLimit && {
     max: options.translateRateLimit.max,

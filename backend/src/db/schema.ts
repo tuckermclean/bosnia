@@ -7,7 +7,12 @@ import {
   jsonb,
   primaryKey,
   real,
+  bigint,
+  index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { BuiltExercise } from "../services/exercise-templates.js";
 
 export type ExerciseType =
   | "multiple_choice"
@@ -166,7 +171,9 @@ export const lessonAttempts = pgTable("lesson_attempts", {
 });
 
 /** One checked answer. `exercise_id` has no foreign key: sessions store `<sessionId>:<index>` there. */
-export const answerResults = pgTable("answer_results", {
+export const answerResults = pgTable(
+  "answer_results",
+  {
   id: text("id").primaryKey(),
   userId: text("user_id")
     .notNull()
@@ -178,7 +185,13 @@ export const answerResults = pgTable("answer_results", {
   correct: boolean("correct").notNull(),
   answer: jsonb("answer").$type<unknown>(),
   answeredAt: timestamp("answered_at", { withTimezone: true }).defaultNow(),
-});
+  },
+  (t) => [
+    uniqueIndex("answer_results_session_exercise_idx")
+      .on(t.sessionId, t.exerciseId)
+      .where(sql`${t.sessionId} is not null`),
+  ],
+);
 
 // ── AI features ────────────────────────────────────────────────────────
 export const pronunciationAttempts = pgTable("pronunciation_attempts", {
@@ -236,4 +249,24 @@ export const learnerItems = pgTable(
     recent: text("recent").notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
+// ── Sessions ───────────────────────────────────────────────────────────
+/** An adaptive session: the stored plan (with seed and template kinds, never sent to the app) and, once completed, its result. */
+export const learningSessions = pgTable(
+  "learning_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    skillId: text("skill_id").references(() => skills.id),
+    kind: text("kind").$type<"skill" | "practice">().notNull(),
+    seed: bigint("seed", { mode: "number" }).notNull(),
+    plan: jsonb("plan").$type<BuiltExercise[]>().notNull(),
+    result: jsonb("result").$type<unknown>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [index("learning_sessions_user_id_idx").on(t.userId)],
 );

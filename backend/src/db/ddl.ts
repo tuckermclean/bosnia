@@ -113,6 +113,23 @@ CREATE TABLE IF NOT EXISTS answer_results (
   answered_at timestamptz DEFAULT now()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS answer_results_session_exercise_idx
+  ON answer_results (session_id, exercise_id) WHERE session_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS learning_sessions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id),
+  skill_id text REFERENCES skills(id),
+  kind text NOT NULL,
+  seed bigint NOT NULL,
+  plan jsonb NOT NULL,
+  result jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  completed_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS learning_sessions_user_id_idx ON learning_sessions (user_id);
+
 CREATE TABLE IF NOT EXISTS learner_items (
   user_id text NOT NULL REFERENCES users(id),
   item_id text NOT NULL,
