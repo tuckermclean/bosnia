@@ -311,6 +311,18 @@ describe("weak and due first", () => {
     }
   });
 
+  it("B30-AC-2: due items go by next due, not by last seen or pool order", async () => {
+    // w06 is due earliest but seen most recently; w02 is first in the pool and seen longest ago
+    const memory = mem([
+      ["w02", st(4, 9, -1)],
+      ["w06", st(4, 1, -5)],
+    ]);
+    const one = await assemble(input({ memory, settings: { sessionLength: 1 } }));
+    expect([...allIds(one)]).toEqual(["w06"]);
+    const two = await assemble(input({ memory, settings: { sessionLength: 2 } }));
+    expect([...allIds(two)].sort()).toEqual(["w02", "w06"]);
+  });
+
   it("B30-AC-2: only newItems new items appear, new words in pool order, then the other seen items", async () => {
     // unseen: w01, w04, w06 and (eligible: w05, w02, w08 seen) t03
     const two = await assemble(input({ memory: memory(), settings: { newItems: 2 } }));
@@ -500,6 +512,14 @@ describe("review share", () => {
     const { review, skill } = split(plan);
     expect(review).toHaveLength(3);
     expect(skill).toHaveLength(7);
+  });
+
+  it("B30-AC-1: a share below a half rounds down, 2.4 to 2", async () => {
+    const plan = await assemble(input({ reviewCandidates: CANDIDATES, settings: { reviewShare: 0.2 } }));
+    expect(plan).toHaveLength(12);
+    const { review, skill } = split(plan);
+    expect(review).toHaveLength(2);
+    expect(skill).toHaveLength(10);
   });
 
   it("B30-AC-1: a share of zero gives no review exercise even with candidates", async () => {
