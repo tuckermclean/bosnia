@@ -31,9 +31,11 @@ export function useWordAudio(payload: ExercisePayload, slot: number): WordAudio 
     return found ? chooseAudioUrl({ audio: found.audio }, voice, slot) : null;
   }
 
+  // The initial source depends on the payload only (not the voice or slot), so a voice loading
+  // after open does not make expo-audio release and recreate the player; every play replaces it.
   let initial: string | null = null;
   for (const i of items) {
-    initial = chooseAudioUrl({ audio: i.audio }, voice, slot);
+    initial = chooseAudioUrl({ audio: i.audio }, 'female', 0);
     if (initial) break;
   }
   // The player (and the audio module) exist only for an exercise with a playable entry; the
