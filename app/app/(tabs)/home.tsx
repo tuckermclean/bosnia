@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
+import { sessionsApi } from '@/api';
+import { useLessonModeStore } from '@/state/lessonModeStore';
 import { useCourses } from '@/hooks/useCourses';
 import { useProgress } from '@/hooks/useProgress';
 import { SkillPath } from '@/features/home/SkillPath';
@@ -13,6 +15,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const coursesQuery = useCourses();
   const progressQuery = useProgress();
+  const starting = useRef(false);
+  const [startFailed, setStartFailed] = useState(false);
 
   const isLoading = coursesQuery.isLoading || progressQuery.isLoading;
   const isError = coursesQuery.isError || progressQuery.isError;
@@ -27,6 +31,19 @@ export default function HomeScreen() {
 
   function handleSelectSkill(skill: SkillSummary) {
     if (!skill.unlocked) return;
+    if (useLessonModeStore.getState().lessonMode === 'sessions') {
+      if (starting.current) return;
+      starting.current = true;
+      setStartFailed(false);
+      sessionsApi
+        .create({ skillId: skill.id })
+        .then((created) => router.push(`/session/${created.id}`))
+        .catch(() => setStartFailed(true))
+        .finally(() => {
+          starting.current = false;
+        });
+      return;
+    }
     const firstLesson = skill.lessons[0];
     if (firstLesson) {
       router.push(`/lesson/${firstLesson.id}`);
@@ -50,6 +67,12 @@ export default function HomeScreen() {
           <HeartsBar hearts={stats.hearts} maxHearts={MAX_HEARTS} />
         </View>
       ) : null}
+
+      {startFailed && (
+        <View style={styles.heartsRow}>
+          <Text style={styles.errorText}>Couldn't start a session.</Text>
+        </View>
+      )}
 
       {isLoading && (
         <View style={styles.center}>

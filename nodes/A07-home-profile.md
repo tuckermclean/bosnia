@@ -42,7 +42,7 @@ none: imported
 - **A07-AC-3** — No empty state is shown while the courses load. *Verify:* superseded by A10-AC-3.
 - **A07-AC-4** — A failed courses query shows the error text, not the empty state. *Verify:* superseded by A10-AC-3.
 - **A07-AC-5** — A course with a unit shows that unit's Bosnian title instead of the empty state. *Verify:* superseded by A10-AC-3.
-- **A07-AC-6** — A locked skill cannot be opened; an unlocked one opens its first lesson. *Verify:* unpinned.
+- **A07-AC-6** — A locked skill cannot be opened; an unlocked one opens its first lesson. *Verify:* `app/src/features/home/__tests__/skill-open.test.tsx` ("A07-AC-6: pressing an unlocked skill opens its first lesson"), `app/src/features/home/__tests__/skill-open.test.tsx` ("A07-AC-6: pressing a locked skill opens nothing"), `app/src/features/home/__tests__/skill-open.test.tsx` ("A07-AC-6: the home screen itself ignores a press on a locked skill"), pinned by A22.
 - **A07-AC-7** — A skill with unreviewed content is tagged "unreviewed content". *Verify:* unpinned.
 - **A07-AC-8** — Profile's "Log out" signs the user out. *Verify:* `app/__tests__/tutor-hints.test.tsx` ("A07-AC-8: pressing Log out signs the user out (tokens cleared, user dropped)"), `app/src/features/home/__tests__/profile.test.tsx` ("Log out signs the user out and clears the tokens (A07-AC-8)"), pinned by A16 and A18.
 

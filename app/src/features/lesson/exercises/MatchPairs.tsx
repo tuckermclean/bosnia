@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
@@ -27,7 +27,7 @@ function shuffle<T>(items: T[]): T[] {
  * versa). Matched pairs lock in place; a wrong tap briefly highlights red and
  * clears the selection. Completes once every pair is matched.
  */
-export function MatchPairs({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
+export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const audio = useWordAudio(payload, slot);
   const pairs = useMemo(() => payload.pairs ?? [], [payload.pairs]);
@@ -44,6 +44,7 @@ export function MatchPairs({ exercise, onComplete, slot = 0 }: ExerciseComponent
   const [selectedEn, setSelectedEn] = useState<MatchItem | null>(null);
   const [wrongFlash, setWrongFlash] = useState<{ bs?: string; en?: string } | null>(null);
   const [wrongAttempts, setWrongAttempts] = useState(0);
+  const attempts = useRef<{ bs: string; en: string }[]>([]);
 
   const allMatched = pairs.length > 0 && matchedPairIds.size === pairs.length;
 
@@ -61,6 +62,7 @@ export function MatchPairs({ exercise, onComplete, slot = 0 }: ExerciseComponent
   }
 
   function evaluate(bs: MatchItem, en: MatchItem) {
+    attempts.current.push({ bs: bs.text, en: en.text });
     if (bs.pairId === en.pairId) {
       setMatchedPairIds((prev) => new Set(prev).add(bs.pairId));
       setSelectedBs(null);
@@ -117,7 +119,11 @@ export function MatchPairs({ exercise, onComplete, slot = 0 }: ExerciseComponent
           </Card>
           <Button
             label="Continue"
-            onPress={() => onComplete({ correct: wrongAttempts === 0 })}
+            onPress={() => {
+              onAnswer?.({ attempts: attempts.current });
+              onComplete({ correct: wrongAttempts === 0 });
+            }}
+            loading={busy}
             testID="continue-button"
           />
         </>
