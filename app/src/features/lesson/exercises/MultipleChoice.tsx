@@ -12,7 +12,7 @@ import { useWordAudio } from '../useWordAudio';
  * `exercise.payload.prompt` from `exercise.payload.choices`. Correct answer
  * is `exercise.payload.answer`.
  */
-export function MultipleChoice({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
+export function MultipleChoice({ exercise, onComplete, onAnswer, busy, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const audio = useWordAudio(payload, slot);
   const [selected, setSelected] = useState<string | null>(null);
@@ -100,6 +100,7 @@ export function MultipleChoice({ exercise, onComplete, onAnswer, slot = 0 }: Exe
           label="Continue"
           onPress={handleContinue}
           variant={isCorrect ? 'primary' : 'secondary'}
+          loading={busy}
           testID="continue-button"
         />
       )}

@@ -28,7 +28,7 @@ function shuffle<T>(items: T[]): T[] {
  * versa). Matched pairs lock in place; a wrong tap briefly highlights red and
  * clears the selection. Completes once every pair is matched.
  */
-export function MatchPairs({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
+export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const audio = useWordAudio(payload, slot);
   const pairs = useMemo(() => payload.pairs ?? [], [payload.pairs]);
@@ -124,6 +124,7 @@ export function MatchPairs({ exercise, onComplete, onAnswer, slot = 0 }: Exercis
               onAnswer?.({ attempts: attempts.current });
               onComplete({ correct: wrongAttempts === 0 });
             }}
+            loading={busy}
             testID="continue-button"
           />
         </>

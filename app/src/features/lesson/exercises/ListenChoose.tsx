@@ -18,7 +18,7 @@ import type { ExerciseComponentProps } from './types';
  * pipeline ran without an Azure TTS key — the listen button is disabled
  * rather than attempting (and failing) to play it.
  */
-export function ListenChoose({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
+export function ListenChoose({ exercise, onComplete, onAnswer, busy, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
   const voice = useLessonVoice();
   const voiceLoaded = useLessonVoiceLoaded();
@@ -116,7 +116,7 @@ export function ListenChoose({ exercise, onComplete, onAnswer, slot = 0 }: Exerc
       {!checked ? (
         <Button label="Check" onPress={handleCheck} disabled={!selected} />
       ) : (
-        <Button label="Continue" onPress={handleContinue} variant={isCorrect ? 'primary' : 'secondary'} />
+        <Button label="Continue" onPress={handleContinue} variant={isCorrect ? 'primary' : 'secondary'} loading={busy} />
       )}
     </View>
   );

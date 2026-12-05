@@ -15,7 +15,7 @@ const PASS_THRESHOLD = 60;
  * `speak`: the pronunciation exercise. Wraps `RecordExercise` and maps its
  * scored result into the generic lesson-runner `onComplete` contract.
  */
-export function Speak({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComponentProps) {
+export function Speak({ exercise, onComplete, onAnswer, busy, slot = 0 }: ExerciseComponentProps) {
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const { payload } = exercise;
   const voice = useLessonVoice();
@@ -42,6 +42,7 @@ export function Speak({ exercise, onComplete, onAnswer, slot = 0 }: ExerciseComp
             onAnswer?.({});
             onComplete({ correct: result.score >= PASS_THRESHOLD });
           }}
+          loading={busy}
           testID="continue-button"
         />
       )}
