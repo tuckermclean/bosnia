@@ -118,20 +118,24 @@ jobs:
 
       - name: Build and boot postgres, backend and web
         working-directory: compose
-        run: docker compose up -d --build --wait postgres backend web
+        shell: bash
+        run: docker compose up -d --build --wait postgres backend web 2>&1 | tee /tmp/up.log
 
       - name: Check the backend image was built here
         working-directory: compose
         run: |
           fail() { echo "::error::$*"; exit 1; }
+          img=ghcr.io/tuckermclean/ljiljan-backend:latest
+          grep -E "^[^A-Za-z0-9]*Image ${img} +Built *$" /tmp/up.log >/dev/null \
+            || fail "no 'Image $img Built' line in the boot output, found: $(grep -F "$img" /tmp/up.log | tr '\n' '|')"
+          pulls=$(grep 'ljiljan-' /tmp/up.log | grep -E 'Pulling|Pulled' || true)
+          [ -z "$pulls" ] || fail "the boot pulled a ljiljan- image: $pulls"
           cid=$(docker compose ps -q backend)
           [ -n "$cid" ] || fail "no running backend container"
-          img=$(docker inspect --format '{{.Image}}' "$cid")
-          digests=$(docker image inspect --format '{{json .RepoDigests}}' "$img")
-          case "$digests" in
-            '[]'|null) ;;
-            *) fail "backend image $img has RepoDigests $digests, so it was pulled, not built on the runner" ;;
-          esac
+          running=$(docker inspect --format '{{.Image}}' "$cid")
+          local_id=$(docker image inspect --format '{{.Id}}' "$img")
+          [ "$running" = "$local_id" ] \
+            || fail "backend container runs image $running, not the local $img ($local_id)"
 
       - name: Check through Caddy
         run: |
