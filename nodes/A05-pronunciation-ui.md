@@ -35,10 +35,10 @@ none: imported
 ## Gate
 
 - **A05-AC-1** — `isPlayableAudioUrl` rejects a `PLACEHOLDER://` URL, so `ListenChoose` shows "Audio not available yet" under its play button. *Verify:* `app/src/features/lesson/exercises/__tests__/ListenChoose.test.tsx` ("disables Check until a choice is selected, then reports a correct answer").
-- **A05-AC-2** — Stopping a recording submits it with the target phrase and exercise id, without another tap. *Verify:* unpinned.
-- **A05-AC-3** — A graded result shows the rounded score, a matched or unmatched chip per target word, and the transcript, and is passed to `onComplete`. *Verify:* unpinned.
-- **A05-AC-4** — A refused microphone permission shows the permission message and records nothing. *Verify:* unpinned.
-- **A05-AC-5** — A failed submission shows the error message and offers "Try again". *Verify:* unpinned.
+- **A05-AC-2** — Stopping a recording submits it with the target phrase and exercise id, without another tap. *Verify:* `app/src/features/pronunciation/__tests__/RecordExercise.test.tsx` ("RecordExercise (pinned A05) stopping a recording submits it with the target phrase and exercise id, without another tap (A05-AC-2)"), pinned by A19.
+- **A05-AC-3** — A graded result shows the rounded score, a matched or unmatched chip per target word, and the transcript, and is passed to `onComplete`. *Verify:* `app/src/features/pronunciation/__tests__/RecordExercise.test.tsx` ("RecordExercise (pinned A05) a graded result shows the rounded score, a chip per target word and the transcript, and goes to onComplete (A05-AC-3)"), pinned by A19.
+- **A05-AC-4** — A refused microphone permission shows the permission message and records nothing. *Verify:* `app/src/features/pronunciation/__tests__/RecordExercise.test.tsx` ("RecordExercise (pinned A05) a refused microphone permission shows the permission message and records nothing (A05-AC-4)"), pinned by A19.
+- **A05-AC-5** — A failed submission shows the error message and offers "Try again". *Verify:* `app/src/features/pronunciation/__tests__/RecordExercise.test.tsx` ("RecordExercise (pinned A05) a failed submission shows the error message and offers Try again (A05-AC-5)"), pinned by A19.
 
 ## Risks
 
