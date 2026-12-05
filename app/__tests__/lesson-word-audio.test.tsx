@@ -573,3 +573,83 @@ describe('The answer after Check', () => {
     expect(mockPlaySources).toEqual([f('dobar dan')]);
   });
 });
+
+describe('Slots across the three exercise types', () => {
+  type C = ReturnType<typeof load>;
+
+  const answerMc = async (c: C) => {
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+    await c.fireEvent.press(rntl.screen.getByText('Check'));
+    await flush();
+    await c.fireEvent.press(rntl.screen.getByText('Continue'));
+    await flush();
+  };
+  const answerWb = async (c: C) => {
+    await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
+    await c.fireEvent.press(rntl.screen.getByTestId('bank-dan-1'));
+    await c.fireEvent.press(rntl.screen.getByText('Check'));
+    await flush();
+    await c.fireEvent.press(rntl.screen.getByText('Continue'));
+    await flush();
+  };
+  const answerListen = async (c: C) => {
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+    await c.fireEvent.press(rntl.screen.getByText('Check'));
+    await flush();
+    await c.fireEvent.press(rntl.screen.getByText('Continue'));
+    await flush();
+  };
+  const answerMp = async (c: C) => {
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-0'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-en-0'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-1'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-en-1'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-2'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-en-2'));
+    await flush();
+    await c.fireEvent.press(rntl.screen.getByTestId('continue-button'));
+    await flush();
+  };
+  const pressAndExpect = async (c: C, text: string, expected: string) => {
+    mockPlaySources = [];
+    await c.fireEvent.press(speaker(text));
+    expect(mockPlaySources).toEqual([expected]);
+  };
+
+  it('with Alternate, a multiple-choice in slot 1 plays male, a word bank in slot 2 female and a match pairs in slot 3 male (A20-AC-3)', async () => {
+    mockStore.set(VOICE_KEY, 'alternate');
+    const c = load();
+    mockExercises = [listen('sa1'), mc('sa2'), wb('sa3'), mp('sa4')];
+    await c.render(c.h(c.LessonRunnerScreen, { lessonId: 'wa-lesson' }));
+    await flush();
+    await answerListen(c);
+
+    await pressAndExpect(c, 'zdravo', m('zdravo'));
+    await pressAndExpect(c, 'dobar dan', m('dobar dan'));
+    await answerMc(c);
+
+    await pressAndExpect(c, 'dobar', f('dobar'));
+    await pressAndExpect(c, 'dan', f('dan'));
+    await answerWb(c);
+
+    await pressAndExpect(c, 'zdravo', m('zdravo'));
+    await pressAndExpect(c, 'hvala', m('hvala'));
+  });
+
+  it('with Alternate, a multiple-choice in slot 0 plays female, a word bank in slot 1 male and a match pairs in slot 2 female (A20-AC-3)', async () => {
+    mockStore.set(VOICE_KEY, 'alternate');
+    const c = load();
+    mockExercises = [mc('sb1'), wb('sb2'), mp('sb3')];
+    await c.render(c.h(c.LessonRunnerScreen, { lessonId: 'wa-lesson' }));
+    await flush();
+    await pressAndExpect(c, 'zdravo', f('zdravo'));
+    await answerMc(c);
+
+    await pressAndExpect(c, 'dobar', m('dobar'));
+    await pressAndExpect(c, 'dan', m('dan'));
+    await answerWb(c);
+
+    await pressAndExpect(c, 'zdravo', f('zdravo'));
+    await pressAndExpect(c, 'hvala', f('hvala'));
+  });
+});
