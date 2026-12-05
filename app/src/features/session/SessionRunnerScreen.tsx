@@ -29,7 +29,7 @@ export function SessionRunnerScreen({ sessionId }: SessionRunnerScreenProps) {
   const sessionQuery = useSession(sessionId);
   const progressQuery = useProgress();
 
-  if (sessionQuery.isLoading || progressQuery.isLoading) {
+  if (sessionQuery.isLoading || (sessionQuery.data && !sessionQuery.isFetchedAfterMount) || progressQuery.isLoading) {
     return (
       <ScreenContainer>
         <View style={styles.center}>
