@@ -87,7 +87,7 @@ production path.
   `docker compose up -d --build` builds both from the checkout under the same `ghcr.io/...:latest` names, so
   after turning the override off run `docker compose pull` to go back to the
   published images. A fork sets
-  `IMAGE_OWNER`. The published images are linux/amd64 only until D12.
+  `IMAGE_OWNER`. The published images are built for linux/amd64 and linux/arm64.
 - **Configure.** `cp compose/.env.example compose/.env`, then fill it in: the
   Postgres password, the two JWT secrets (`openssl rand -hex 32`; the backend
   refuses the placeholders), `DOMAIN`, and the provider and LiveKit keys you
