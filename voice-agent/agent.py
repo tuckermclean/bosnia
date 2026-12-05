@@ -14,6 +14,8 @@ Pipeline (full-duplex, tuned for a ~0.6-1s reply feel):
 Tutor replies are cleaned for speech (V09): `TutorAgent.tts_node` and the
 transcription output wrapper pass each reply through a `ReplyCleaner`, so the
 voice never reads markdown or English glosses and the captions match it.
+With hints on, each English hint of a reply reaches the app on the
+`lk.tutor.hint` data topic (V10; see session_options.py).
 
 Run with (see README.md for full setup):
 
@@ -57,6 +59,7 @@ from livekit.plugins import silero
 from config import VoiceAgentConfig, load_config
 from model_check import fetch_model_ids, run_startup_check
 from prompts import build_system_prompt
+from session_options import HINT_TOPIC, hint_messages, read_hints
 from speech_text import ReplyCleaner
 from turn_logger import TurnLogger
 
@@ -246,6 +249,7 @@ async def entrypoint(ctx: JobContext) -> None:
     level = str(meta.get("level") or cfg.default_level)
     scenario = meta.get("scenario")
     scenario = str(scenario) if scenario else None
+    hints = read_hints(meta, level)
 
     vad = ctx.proc.userdata.get("vad") or silero.VAD.load()
 
@@ -276,6 +280,17 @@ async def entrypoint(ctx: JobContext) -> None:
         backend_token=cfg.backend_turns_token,
     )
 
+    publish_tasks: set[asyncio.Task[None]] = set()
+
+    async def _publish_hints(text: str) -> None:
+        for payload in hint_messages(text):
+            try:
+                await ctx.room.local_participant.publish_data(
+                    payload, reliable=True, topic=HINT_TOPIC
+                )
+            except Exception:
+                logger.warning("could not publish a hint", exc_info=True)
+
     @session.on("conversation_item_added")
     def _on_conversation_item(ev: ConversationItemAddedEvent) -> None:
         item = ev.item
@@ -284,8 +299,12 @@ async def entrypoint(ctx: JobContext) -> None:
         if role not in ("user", "assistant") or not text:
             return  # skip tool calls / handoffs / empty transcripts
         turn_logger.log_turn(role, text, level=level, scenario=scenario)
+        if hints and role == "assistant":
+            task = asyncio.ensure_future(_publish_hints(text))
+            publish_tasks.add(task)
+            task.add_done_callback(publish_tasks.discard)
 
-    agent = TutorAgent(instructions=build_system_prompt(level, scenario))
+    agent = TutorAgent(instructions=build_system_prompt(level, scenario, hints))
 
     async def _cleanup() -> None:
         await turn_logger.aclose()
