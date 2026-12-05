@@ -1279,3 +1279,27 @@ describe('A22-AC-4 the summary buttons replace the route', () => {
     await waitFor(() => expect(app).toHavePathname('/other'));
   });
 });
+
+describe('A22-AC-3 reopen with the app staleTime', () => {
+  it("A22-AC-3: with the app's 30 s staleTime, a session closed and reopened at once resumes at the second exercise", async () => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1', {}, 3));
+    serveVerdicts();
+    const { app } = await openSession('sess-1', { fromHome: true });
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('✕'));
+    await waitFor(() => expect(app).toHavePathname('/home'));
+
+    serveSessions(makeSession('sess-1', { answers: [{ index: 0, correct: true }] }, 3));
+    const { router } = require('expo-router') as typeof import('expo-router');
+    await act(async () => {
+      router.push('/session/sess-1' as never);
+    });
+    await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+    expect(screen.queryByText('Prompt 1')).toBeNull();
+  });
+});
