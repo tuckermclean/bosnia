@@ -937,3 +937,32 @@ describe("seeded", () => {
     expect(orders.size).toBeGreaterThan(1);
   });
 });
+
+describe("wordAudio leaves out the prompt", () => {
+  // The prompt's text after ": " is a Bosnian string only for sourceIds; wordAudio is built from the answer,
+  // the choices, a pair's bs and a tile. In a bs->en multiple choice those are English, so wordAudio is [].
+  const cases: [string, Item, string][] = [
+    ["word_meaning", B_W1, "sk-b"],
+    ["word_meaning", A_W1, "sk-a"],
+    ["sentence_meaning", B_S1, "sk-b"],
+    ["sentence_meaning", B_S2, "sk-b"],
+  ];
+  for (const [kind, item, skill] of cases) {
+    for (const withIns of [true, false]) {
+      const label = `${kind} of ${item.id} ${withIns ? "with" : "without"} the instructions`;
+      it(`B28-AC-1: ${label} has an empty wordAudio although the item has a recording`, async () => {
+        const ctx = ctxFor(skill, withIns);
+        expect(item.audio.some(isPlayable)).toBe(true);
+        const r = await mustBuild(kind, item, ctx);
+        for (const s of [r.payload.answer ?? "", ...(r.payload.choices ?? [])]) {
+          expect(ctxItems(ctx).some((i) => i.bs === s && i.audio.some(isPlayable)), `${s} is no recorded bs`).toBe(false);
+        }
+        expect(r.payload.wordAudio ?? []).toEqual([]);
+      });
+      it(`B28-AC-4: ${label} still lists the item's own id in sourceIds`, async () => {
+        const r = await mustBuild(kind, item, ctxFor(skill, withIns));
+        expect(r.sourceIds).toContain(item.id);
+      });
+    }
+  }
+});
