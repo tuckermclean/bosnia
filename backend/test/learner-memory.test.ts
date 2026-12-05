@@ -297,6 +297,16 @@ describe("B29 learner memory with a database", () => {
       const ghost = rowsOf(await dbHandle.db.execute(sql`select 1 from learner_items where item_id = 'm29-ghost'`));
       expect(ghost).toHaveLength(0);
     });
+
+    it("B29-AC-4: when the memory update fails the answer is not recorded (one transaction)", async () => {
+      const { token, userId } = await register("m29j@example.com");
+      await dbHandle.db.execute(sql`drop table learner_items`);
+      vi.setSystemTime(new Date("2026-03-10T10:00:00Z"));
+      const res = await answer(token, "m29-e-match", true);
+      expect(res.statusCode).toBeGreaterThanOrEqual(500);
+      const ar = rowsOf(await dbHandle.db.execute(sql`select 1 from answer_results where user_id = ${userId}`));
+      expect(ar).toHaveLength(0);
+    });
   });
 
   describe("per item", () => {
@@ -323,6 +333,19 @@ describe("B29 learner memory with a database", () => {
       const m = await loadMemory(dbHandle.db, userId, matchIds);
       expect(m.get(matchIds[0]!)!.strength).toBe(2);
       expect(m.get(matchIds[1]!)!.strength).toBe(2);
+    });
+
+    it("B29-AC-4: recordMemory with itemCorrect [false, true] and correct true gives item 0 strength 1 and item 1 strength 2", async () => {
+      const { userId } = await register("m29k@example.com");
+      const at = new Date("2026-03-10T10:00:00Z");
+      await dbHandle.db.transaction(async (tx) => {
+        await recordMemory(tx, userId, matchIds, [false, true], true, at);
+      });
+      const m = await loadMemory(dbHandle.db, userId, matchIds);
+      expect(m.get(matchIds[0]!)!.strength).toBe(1);
+      expect(m.get(matchIds[0]!)!.recent).toBe("0");
+      expect(m.get(matchIds[1]!)!.strength).toBe(2);
+      expect(m.get(matchIds[1]!)!.recent).toBe("1");
     });
   });
 
@@ -397,6 +420,51 @@ describe("B29 learner memory with a database", () => {
       expect(s.recent).toBe("01");
       expect(s.strength).toBe(2);
       expect(s.nextDue.getTime()).toBe(at.getTime() + DAY);
+    });
+
+    it("B29-AC-5: backfillMemory takes each item's own item_correct over the answer's correct", async () => {
+      const { userId } = await register("m29l@example.com");
+      await dbHandle.db.insert(answerResults).values({
+        id: "m29-r-per-item",
+        userId,
+        exerciseId: "m29-e-match",
+        sessionId: null,
+        itemIds: matchIds,
+        itemCorrect: [false, true],
+        correct: true,
+        answer: null,
+        answeredAt: new Date("2026-03-10T10:00:00Z"),
+      });
+      await backfillMemory(dbHandle.db);
+      const m = await loadMemory(dbHandle.db, userId, matchIds);
+      expect(m.get(matchIds[0]!)!.strength).toBe(1);
+      expect(m.get(matchIds[0]!)!.recent).toBe("0");
+      expect(m.get(matchIds[1]!)!.strength).toBe(2);
+      expect(m.get(matchIds[1]!)!.recent).toBe("1");
+    });
+
+    it("B29-AC-5: results are applied in answered_at order, before id order", async () => {
+      const { userId } = await register("m29m@example.com");
+      for (const [id, correct, when] of [
+        ["m29-r-a", false, "2026-03-11T10:00:00Z"],
+        ["m29-r-b", true, "2026-03-10T10:00:00Z"],
+      ] as const) {
+        await dbHandle.db.insert(answerResults).values({
+          id,
+          userId,
+          exerciseId: "m29-e-match",
+          sessionId: null,
+          itemIds: [matchIds[0]!],
+          itemCorrect: null,
+          correct,
+          answer: null,
+          answeredAt: new Date(when),
+        });
+      }
+      await backfillMemory(dbHandle.db);
+      const s = (await loadMemory(dbHandle.db, userId, [matchIds[0]!])).get(matchIds[0]!)!;
+      expect(s.recent).toBe("10");
+      expect(s.strength).toBe(1);
     });
 
     it("B29-AC-5: backend/package.json has a backfill-memory script", () => {
