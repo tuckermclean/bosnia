@@ -22,7 +22,7 @@ export function useSession(id: string | undefined) {
 
 export function useCreateSession() {
   return useMutation({
-    mutationFn: (skillId: string) => sessionsApi.create({ skillId }),
+    mutationFn: (body: { skillId: string } | { kind: 'practice' }) => sessionsApi.create(body),
   });
 }
 

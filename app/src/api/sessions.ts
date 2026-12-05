@@ -7,7 +7,7 @@ import type {
   SessionResponse,
 } from '@/types/api';
 
-export async function create(body: { skillId: string }): Promise<Session> {
+export async function create(body: { skillId: string } | { kind: 'practice' }): Promise<Session> {
   const res = await api.post<SessionResponse>('/sessions', body);
   return res.session;
 }
