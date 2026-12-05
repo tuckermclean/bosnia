@@ -966,3 +966,52 @@ describe("wordAudio leaves out the prompt", () => {
     }
   }
 });
+
+describe("match compares case-insensitively without trimming", () => {
+  const ctx = () => ctxFor("sk-b");
+  const w = (id: string, bs: string, en: string, o: number) => mk(id, "sk-b", "word", bs, en, [], o);
+
+  it("B28-AC-1: bs texts 'Da' and 'da ' differ by a space, so the match is built with four pairs in order", async () => {
+    const items = [w("m1", "Da", "yes", 1), w("m2", "da ", "indeed", 2), w("m3", "ne", "no", 3), w("m4", "i", "and", 4)];
+    const r = await build("match", items, ctx());
+    expect(r).not.toBeNull();
+    expect(r?.type).toBe("match_pairs");
+    expect(r?.itemIds).toEqual(["m1", "m2", "m3", "m4"]);
+    expect(r?.payload.pairs).toEqual([
+      { bs: "Da", en: "yes" },
+      { bs: "da ", en: "indeed" },
+      { bs: "ne", en: "no" },
+      { bs: "i", en: "and" },
+    ]);
+  });
+
+  it("B28-AC-1: bs texts differing only by a leading space and case build the match", async () => {
+    const items = [w("m1", "ne", "no", 1), w("m2", " NE", "nope", 2), w("m3", "da", "yes", 3), w("m4", "i", "and", 4)];
+    const r = await build("match", items, ctx());
+    expect(r).not.toBeNull();
+    expect(r?.payload.pairs?.map((p) => p.bs)).toEqual(["ne", " NE", "da", "i"]);
+  });
+
+  it("B28-AC-1: en texts 'Yes' and 'yes ' differ by a space, so the match is built with four pairs in order", async () => {
+    const items = [w("m1", "da", "Yes", 1), w("m2", "jeste", "yes ", 2), w("m3", "ne", "no", 3), w("m4", "i", "and", 4)];
+    const r = await build("match", items, ctx());
+    expect(r).not.toBeNull();
+    expect(r?.type).toBe("match_pairs");
+    expect(r?.payload.pairs).toEqual([
+      { bs: "da", en: "Yes" },
+      { bs: "jeste", en: "yes " },
+      { bs: "ne", en: "no" },
+      { bs: "i", en: "and" },
+    ]);
+  });
+
+  it("B28-AC-1: control, 'Da' and 'da' with no space still give null", async () => {
+    const items = [w("m1", "Da", "yes", 1), w("m2", "da", "indeed", 2), w("m3", "ne", "no", 3), w("m4", "i", "and", 4)];
+    expect(await build("match", items, ctx())).toBeNull();
+  });
+
+  it("B28-AC-1: control, en 'Yes' and 'yes' with no space still give null", async () => {
+    const items = [w("m1", "da", "Yes", 1), w("m2", "jeste", "yes", 2), w("m3", "ne", "no", 3), w("m4", "i", "and", 4)];
+    expect(await build("match", items, ctx())).toBeNull();
+  });
+});
