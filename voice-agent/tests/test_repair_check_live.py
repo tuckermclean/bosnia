@@ -334,5 +334,79 @@ class LearnerNameTest(unittest.TestCase):
         self.assertTrue(exchanges[0]["problems"])
 
 
+class MoreRetryTest(unittest.TestCase):
+    def test_V12_AC_2_fractional_retry_after_is_a_number(self):
+        net, reply, err = _run([_e429("1.5"), "ok"])
+        self.assertIsNone(err)
+        self.assertEqual(reply, "ok")
+        self.assertEqual(net.sleeps, [1.5])
+
+    def test_V12_AC_2_AC_3_unusable_retry_after_does_not_crash(self):
+        import math
+
+        for value in ("-5", "nan"):
+            with self.subTest(retry_after=value):
+                net, reply, err = _run([_e429(value), "ok"])
+                self.assertIsNone(err)
+                self.assertEqual(reply, "ok")
+                self.assertEqual(len(net.sleeps), 1)
+                for wait in net.sleeps:
+                    self.assertTrue(math.isfinite(wait))
+                    self.assertGreaterEqual(wait, 0)
+                    self.assertLessEqual(wait, 60)
+
+
+class MoreFailuresTest(unittest.TestCase):
+    def test_V12_AC_3_message_holds_exactly_the_first_200_characters(self):
+        net, reply, err = _run([_http_error(500, "x" * 200 + "§" + "TAIL")])
+        self.assertIsNotNone(err)
+        self.assertIn("x" * 200, str(err))
+        self.assertNotIn("§", str(err))
+        self.assertNotIn("TAIL", str(err))
+
+    def test_V12_AC_3_other_exceptions_are_not_caught(self):
+        import repair_check as rc
+
+        calls = []
+
+        def fake(messages):
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError("boom")
+            return "Odgovor."
+
+        with self.assertRaises(RuntimeError):
+            rc.run_check(fake, "A1", 2)
+
+
+class MoreRepairStepTest(unittest.TestCase):
+    PREV = "Kako se zoveš?"
+
+    def test_V12_AC_4_ellipsis_inside_a_marked_hint_is_not_a_problem(self):
+        import repair_check as rc
+
+        plain = rc.check_reply(
+            self.PREV, "Drago mi je. Odakle si ti? [[en: I am from Sarajevo.]]", False, True
+        )
+        for dots in ("…", "..."):
+            with self.subTest(dots=dots):
+                got = rc.check_reply(
+                    self.PREV, f"Drago mi je. Odakle si ti? [[en: I am from {dots}]]", False, True
+                )
+                self.assertEqual(got, plain)
+
+    def test_V12_AC_4_ili_counts_only_in_a_question(self):
+        import repair_check as rc
+
+        self.assertEqual(
+            rc.check_reply(self.PREV, "Kafa ili čaj, svejedno mi je.", False, False), []
+        )
+
+    def test_V12_AC_4_ili_counts_only_as_a_whole_word(self):
+        import repair_check as rc
+
+        self.assertEqual(rc.check_reply(self.PREV, "Jesi li iz Ilidže?", False, False), [])
+
+
 if __name__ == "__main__":
     unittest.main()
