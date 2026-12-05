@@ -1,5 +1,18 @@
 # Caddy for the single-host stack. Settings are read from the environment when
-# Caddy parses this file: DOMAIN, BASIC_AUTH (on/off), BASIC_AUTH_USER, BASIC_AUTH_HASH.
+# Caddy parses this file: DOMAIN, BEHIND_PROXY (on/off), BASIC_AUTH (on/off),
+# BASIC_AUTH_USER, BASIC_AUTH_HASH.
+#
+# BEHIND_PROXY=off (default): Caddy serves DOMAIN over HTTPS with its own
+# certificate and redirects HTTP to HTTPS. It ignores CF-Connecting-IP.
+# BEHIND_PROXY=on: for a tunnel or proxy that terminates TLS (a Cloudflare
+# Tunnel). The site block below does not change; web's start command
+# (compose.yaml) prefixes DOMAIN with the http:// scheme before Caddy parses this
+# file, so Caddy serves the site over plain HTTP on port 80, with no certificate
+# and no redirect. Caddy then trusts peers in the private ranges (the tunnel's
+# local end, as Docker shows it) and takes the client address from their
+# CF-Connecting-IP header, so the backend's rate limit counts each client apart.
+# A peer outside the private ranges is never trusted. A value other than on or off
+# names no proxy_ snippet and Caddy refuses to start.
 #
 # Caddy sorts directives by its own order, not file order: basic_auth runs before
 # handle, and try_files would run before reverse_proxy. So the proxies and the
@@ -46,17 +59,38 @@
 	header -Server
 }
 
+# Server options of the proxy mode only. The global options block below imports
+# one of these two.
+(proxy_on) {
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(proxy_off) {
+}
+
+# Global options: the first block of the file after the snippets.
+{
+	import proxy_{$BEHIND_PROXY:off}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 
 	import basic_auth_{$BASIC_AUTH:off}
 
 	handle /api/* {
-		reverse_proxy backend:3000
+		reverse_proxy backend:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	handle /health {
-		reverse_proxy backend:3000
+		reverse_proxy backend:3000 {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	handle_path /audio/* {
