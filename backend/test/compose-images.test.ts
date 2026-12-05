@@ -105,3 +105,47 @@ describe("D11-AC-4: the CI boot builds", () => {
     }
   });
 });
+
+describe("D11-AC-5: the boot's built-image check", () => {
+  it("D11-AC-5: the boot output is saved, and a later step checks the backend was built here by its image ID, not RepoDigests", () => {
+    const wf = yamlOf(workflowPath);
+    const job = wf.jobs?.["compose-stack"];
+    expect(job, "a compose-stack job").toBeTruthy();
+    const steps: any[] = job.steps ?? [];
+    const code = (s: any) =>
+      String(s.run ?? "")
+        .split(/\r?\n/)
+        .filter((l) => !/^\s*#/.test(l))
+        .join("\n");
+    const bootIdx = steps.findIndex((s) => /docker[ -]compose\b[^\n]*\bup\b[^\n]*--build/.test(code(s)));
+    const caddyIdx = steps.findIndex((s) => /Check through Caddy/i.test(String(s.name ?? "")));
+    expect(bootIdx, "a boot step running docker compose up --build").toBeGreaterThanOrEqual(0);
+    expect(caddyIdx, 'a "Check through Caddy" step').toBeGreaterThan(bootIdx);
+
+    // The boot saves the output of `up` to a file, and a failing `up` still fails the step.
+    const boot = code(steps[bootIdx]);
+    const save = boot.match(/\|\s*tee\s+(?:-a\s+)?(\S+)/) ?? boot.match(/up\b[^\n]*>\s*(\S+)/);
+    expect(save, "the boot step saves docker compose up output to a file (tee or redirect)").toBeTruthy();
+    const file = String(save![1]).replace(/^["']|["']$/g, "");
+    if (/\|\s*tee\b/.test(boot)) {
+      const pipefail = /\bpipefail\b/.test(boot) || /^bash\b/.test(String(steps[bootIdx].shell ?? ""));
+      expect(pipefail, "pipefail is set, so a failing `up` still fails the step").toBe(true);
+    }
+
+    // A later step, before Caddy, reads that file and checks the build.
+    const checkIdx = steps.findIndex(
+      (s, i) => i > bootIdx && i < caddyIdx && code(s).includes(file) && /\bBuilt\b/.test(code(s)),
+    );
+    expect(checkIdx, `a step between the boot and Caddy that reads ${file} for a Built line`).toBeGreaterThan(bootIdx);
+    const check = code(steps[checkIdx]);
+    expect(check, "names the backend image").toContain("ghcr.io/tuckermclean/ljiljan-backend:latest");
+    expect(check, "fails on a line pulling a ljiljan- image").toMatch(/ljiljan-/);
+    expect(check, "looks for a Pull line").toMatch(/Pull/);
+    expect(check, "reads the running container's image ID").toMatch(/docker inspect[^\n]*\{\{\s*\.Image\s*\}\}/);
+    expect(check, "reads the local image's ID").toMatch(/docker image inspect[^\n]*\{\{\s*\.Id\s*\}\}/);
+
+    for (const s of steps) {
+      expect(code(s), `step "${s.name}" mentions RepoDigests`).not.toMatch(/RepoDigests/);
+    }
+  });
+});
