@@ -52,6 +52,20 @@ for local dev/test; the AI-backed routes degrade gracefully without keys.
 contains `REPLACE_WITH`, or is shorter than 32 characters. Local/PGlite dev
 and CI never hit this, since they never set `DATABASE_URL`.
 
+**Learning settings** (`src/learning-settings.ts`, `loadLearningSettings(env)`):
+an unset or empty variable takes its default; any other invalid value throws an
+error naming the variable.
+
+| Variable | Range | Default |
+| --- | --- | --- |
+| `LESSON_MODE` | `fixed` or `sessions` | `fixed` |
+| `SESSION_LENGTH` | whole number, 4 to 30 | `12` |
+| `SESSION_REVIEW_SHARE` | number, 0 to 1 | `0.25` |
+| `SESSION_NEW_ITEMS` | whole number, 1 to 10 | `4` |
+| `SKILL_COMPLETE_SESSIONS` | whole number, 1 to 10 | `2` |
+| `MEMORY_SCHEME` | `leitner` | `leitner` |
+| `LEITNER_INTERVALS_DAYS` | five comma-separated non-negative whole numbers | `0,1,3,7,16` |
+
 ## Seeding the curriculum
 
 ```bash
