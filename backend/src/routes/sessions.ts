@@ -156,12 +156,14 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
     const stateOf = (i: PoolItem): ItemState | undefined => memory.get(i.id);
     const byRank = (x: PoolItem, y: PoolItem) => rank.get(x.id)! - rank.get(y.id)!;
 
-    const pickable = reviewPool.filter((i) => i.skillId !== skillId);
+    const pickable = reviewPool.filter(
+      (i) => i.skillId !== skillId && (i.kind !== "sentence" || i.words.every((w) => memory.has(w))),
+    );
     const due = pickable
       .filter((i) => stateOf(i) !== undefined && scheme.isDue(stateOf(i)!, now))
       .sort((x, y) => stateOf(x)!.nextDue.getTime() - stateOf(y)!.nextDue.getTime() || byRank(x, y));
     const unseen = pickable
-      .filter((i) => stateOf(i) === undefined && (i.kind === "word" || i.words.every((w) => memory.has(w))))
+      .filter((i) => stateOf(i) === undefined)
       .sort(byRank);
     const weak = pickable
       .filter((i) => stateOf(i) !== undefined && !scheme.isDue(stateOf(i)!, now) && scheme.isWeak(stateOf(i)!))
