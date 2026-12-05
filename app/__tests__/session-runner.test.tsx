@@ -498,3 +498,29 @@ describe('A22-AC-5 onAnswer', () => {
     expect(onComplete).toHaveBeenCalledWith({ correct: true });
   });
 });
+
+// --- A22-AC-1: a missing or unknown lessonMode after a stored `sessions` ---
+
+describe('A22-AC-1 mode after a stored sessions', () => {
+  it.each([
+    ['no lessonMode', {}],
+    ['an unknown lessonMode (adaptive)', { lessonMode: 'adaptive' }],
+  ])(
+    'A22-AC-1: after a courses reply with sessions, a later reply with %s opens the first lesson and posts no session',
+    async (_name, later) => {
+      // A reply with `sessions` is recorded first, through the real getCourses.
+      serveHome({ lessonMode: 'sessions' });
+      const { coursesApi } = require('@/api') as typeof import('@/api');
+      await coursesApi.getCourses();
+
+      serveHome(later);
+      mockSessionCreate.mockResolvedValue(sessionReply('sess-stale'));
+      const { app } = await renderHome();
+
+      await fireEvent.press(screen.getByTestId('skill-node-skill-open'));
+
+      await waitFor(() => expect(app).toHavePathname('/lesson/lesson-1'));
+      expect(mockSessionCreate).not.toHaveBeenCalled();
+    },
+  );
+});
