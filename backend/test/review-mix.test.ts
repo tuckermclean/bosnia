@@ -357,10 +357,12 @@ describe("B32 candidates: weak order", () => {
     const u = await signUp(cx.app);
     await setProgress(cx, u.userId, S1, 1);
     await setProgress(cx, u.userId, S2, 0);
-    // a1 answered right an hour ago (strength 2), a2 wrong an hour ago (strength 1): both weak and not due (one day);
-    // every other item of skill one is seen, strong and not due, so the two weak ones are the only candidates
-    await remember(cx, u.userId, a(1), [[ago(0, 1), true]]);
-    await remember(cx, u.userId, a(2), [[ago(0, 1), false]]);
+    // a1 (first in the pool): wrong, wrong, right, right on four days ending yesterday: strength 3, recent "0011" (two
+    // misses, so weak), next due 3 days after yesterday, so not due. a2: right once an hour ago: strength 2 (weak), next
+    // due a day after that, so not due. Both are weak and not due, and a2 is the weaker, against the pool order; every
+    // other item of skill one is seen, strong and not due, so these two are the only candidates.
+    await remember(cx, u.userId, a(1), [[ago(4), false], [ago(3), false], [ago(2), true], [ago(1), true]]);
+    await remember(cx, u.userId, a(2), [[ago(0, 1), true]]);
     for (const id of [a(3), a(4), a(5), a(6), sen(1), sen(2)]) await remember(cx, u.userId, id, strong(1));
     expect(await reviewIdsWith(cx, u.token, "0.08")).toEqual([a(2)]);
     expect(await reviewIdsWith(cx, u.token, "0.17")).toEqual([a(1), a(2)].sort());
