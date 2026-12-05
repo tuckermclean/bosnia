@@ -323,6 +323,22 @@ describe("weak and due first", () => {
     for (const id of ["w05", "w02", "w08", "w03", "w07"]) expect(allIds(two).has(id), id).toBe(true);
   });
 
+  it("B30-AC-2: an item at strength 3 with two misses in recent is weak: it comes before the due items and is a production", async () => {
+    const memory = mem([
+      ["w01", st(3, 1, 4, "00")], // weak by its misses, not due
+      ["w02", st(4, 8, -5)], // due
+      ["w03", st(3, 2, -2)], // due
+    ]);
+    for (let n = 1; n <= 3; n++) {
+      const plan = await assemble(input({ memory, settings: { sessionLength: n } }));
+      expect(plan, `length ${n}`).toHaveLength(n);
+      expect([...allIds(plan)].sort(), `length ${n}`).toEqual(["w01", "w02", "w03"].slice(0, n).sort());
+    }
+    const [e] = own(await assemble(input({ memory, settings: { sessionLength: 1 } })), "w01");
+    expect(e!.role).toBe("production");
+    expect(inList(e!.kind, WORD_PROD)).toBe(true);
+  });
+
   it("B30-AC-2: the oldest seen items are taken after the new ones, by last seen", async () => {
     const memory2 = mem([
       ["w01", st(3, 1, 4)],
@@ -391,6 +407,18 @@ describe("sentences", () => {
     // with newItems 4 the third eligible sentence t05 is taken too
     const fourA = await assemble(input({ memory: memoryA, settings: { sessionLength: 5, newItems: 4 } }));
     expect([...allIds(fourA)].sort()).toEqual(["t02", "t04", "t05", "w02"]);
+  });
+
+  it("B30-AC-2: a sentence with a word of an earlier skill is eligible, that word counting as seen", async () => {
+    // skill s2: t08's words are w03 (s1, not in memory), w11 and w12 (s2, seen); t07 waits on the unseen w10
+    const memory = mem(seenWords("w09", "w11", "w12"));
+    const plan = await assemble(input({ skillId: "s2", memory, settings: { sessionLength: 7 } }));
+    expect(plan).toHaveLength(7);
+    const mine = own(plan, "t08");
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.role).toBe("recognition");
+    expect(inList(mine[0]!.kind, SENTENCE_REC)).toBe(true);
+    expect(allIds(plan).has("t07")).toBe(false);
   });
 });
 
