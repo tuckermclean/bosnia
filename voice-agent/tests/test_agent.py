@@ -1035,5 +1035,87 @@ class V10HintPublishTests(_AgentTestCase):
         self.assertEqual([t[1] for t in logger.turns], [text, "Dobro."])
 
 
+class V13SilenceNudgeWiringTests(_AgentTestCase):
+    """V13-AC-6 wiring evidence: entrypoint feeds the watch and nudges once."""
+
+    PAUSE = 0.05
+
+    def setUp(self):
+        self.cfg = _cfg(silence_seconds=self.PAUSE)
+        super().setUp()
+        patcher = mock.patch.object(
+            _AgentSession, "generate_reply", create=True
+        )
+        self.generate_reply = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def state(session, event, new_state):
+        for handler in session.handlers[event]:
+            handler(SimpleNamespace(new_state=new_state))
+
+    def play(self, script):
+        holder = {}
+
+        async def go():
+            await agent.entrypoint(_ctx(json.dumps({"level": "A1"})))
+            session = _AgentSession.instances[-1]
+            holder["session"] = session
+            await script(session)
+
+        asyncio.run(go())
+        return holder["session"]
+
+    def test_v13_ac_6_the_session_handlers_include_the_two_state_events(self):
+        async def script(session):
+            pass
+
+        session = self.play(script)
+        self.assertIn("agent_state_changed", session.handlers)
+        self.assertIn("user_state_changed", session.handlers)
+        self.assertIn("conversation_item_added", session.handlers)
+
+    def test_v13_ac_6_a_silence_after_a_question_nudges_once(self):
+        import silence_nudge
+
+        async def script(session):
+            self.state(session, "agent_state_changed", "speaking")
+            self.emit(session, self.item("assistant", "Kako se zoveš?"))
+            self.state(session, "agent_state_changed", "listening")
+            self.state(session, "user_state_changed", "listening")
+            await asyncio.sleep(self.PAUSE * 4)
+            # the nudge reply asks a question too, but no second nudge follows
+            self.state(session, "agent_state_changed", "speaking")
+            self.emit(session, self.item("assistant", "Jesi li Ana ili Maja?"))
+            self.state(session, "agent_state_changed", "listening")
+            await asyncio.sleep(self.PAUSE * 4)
+
+        self.play(script)
+        self.generate_reply.assert_called_once_with(
+            instructions=silence_nudge.nudge_instructions(self.PAUSE)
+        )
+
+    def test_v13_ac_6_the_learner_speaking_keeps_the_nudge_away(self):
+        async def script(session):
+            self.state(session, "agent_state_changed", "speaking")
+            self.emit(session, self.item("assistant", "Kako se zoveš?"))
+            self.state(session, "agent_state_changed", "listening")
+            self.state(session, "user_state_changed", "speaking")
+            await asyncio.sleep(self.PAUSE * 4)
+
+        self.play(script)
+        self.generate_reply.assert_not_called()
+
+    def test_v13_ac_6_no_nudge_after_a_reply_without_a_question(self):
+        async def script(session):
+            self.state(session, "agent_state_changed", "speaking")
+            self.emit(session, self.item("assistant", "Bravo! Tako je."))
+            self.state(session, "agent_state_changed", "listening")
+            await asyncio.sleep(self.PAUSE * 4)
+
+        self.play(script)
+        self.generate_reply.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
