@@ -3,14 +3,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import type { ExerciseComponentProps } from './types';
+import { WordSpeaker } from '../WordSpeaker';
+import { useWordAudio } from '../useWordAudio';
+
 
 /**
  * `multiple_choice`: learner picks the correct translation of
  * `exercise.payload.prompt` from `exercise.payload.choices`. Correct answer
  * is `exercise.payload.answer`.
  */
-export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps) {
+export function MultipleChoice({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
+  const audio = useWordAudio(payload, slot);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
 
@@ -25,6 +29,7 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
   function handleCheck() {
     if (!selected) return;
     setChecked(true);
+    audio.playAnswerOnCheck(payload.answer);
   }
 
   function handleContinue() {
@@ -33,7 +38,10 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
 
   return (
     <View style={styles.container}>
-      <Text style={styles.prompt}>{payload.prompt}</Text>
+      <View style={styles.row}>
+        <Text style={[styles.prompt, styles.grow]}>{payload.prompt}</Text>
+        <WordSpeaker audio={audio} text={payload.prompt} />
+      </View>
       {payload.promptEn ? <Text style={styles.promptHint}>{payload.promptEn}</Text> : null}
 
       <View style={styles.choices}>
@@ -43,8 +51,8 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
           const showWrong = checked && isSelected && choice !== payload.answer;
 
           return (
+            <View key={choice} style={styles.row}>
             <Pressable
-              key={choice}
               testID={`choice-${choice}`}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected, disabled: checked }}
@@ -55,6 +63,7 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
                 isSelected && styles.choiceSelected,
                 showCorrect && styles.choiceCorrect,
                 showWrong && styles.choiceWrong,
+                styles.grow,
               ]}
             >
               <Text
@@ -66,6 +75,8 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
                 {choice}
               </Text>
             </Pressable>
+            <WordSpeaker audio={audio} text={choice} />
+            </View>
           );
         })}
       </View>
@@ -96,6 +107,8 @@ export function MultipleChoice({ exercise, onComplete }: ExerciseComponentProps)
 }
 
 const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  grow: { flex: 1 },
   container: {
     flex: 1,
     gap: spacing.md,

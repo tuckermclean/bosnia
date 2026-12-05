@@ -3,6 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import type { ExerciseComponentProps } from './types';
+import { WordSpeaker } from '../WordSpeaker';
+import { useWordAudio } from '../useWordAudio';
+
 
 interface MatchItem {
   key: string;
@@ -25,8 +28,9 @@ function shuffle<T>(items: T[]): T[] {
  * versa). Matched pairs lock in place; a wrong tap briefly highlights red and
  * clears the selection. Completes once every pair is matched.
  */
-export function MatchPairs({ exercise, onComplete }: ExerciseComponentProps) {
+export function MatchPairs({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
+  const audio = useWordAudio(payload, slot);
   const pairs = useMemo(() => payload.pairs ?? [], [payload.pairs]);
 
   const [bsItems] = useState<MatchItem[]>(() =>
@@ -78,13 +82,14 @@ export function MatchPairs({ exercise, onComplete }: ExerciseComponentProps) {
     const isWrong = wrongFlash?.bs === item.key || wrongFlash?.en === item.key;
 
     return (
+      <View key={item.key} style={styles.cardRow}>
       <Pressable
-        key={item.key}
         testID={`match-${item.key}`}
         onPress={() => trySelect(item)}
         disabled={isMatched}
         style={[
           styles.item,
+          styles.grow,
           isSelected && styles.itemSelected,
           isMatched && styles.itemMatched,
           isWrong && styles.itemWrong,
@@ -92,6 +97,8 @@ export function MatchPairs({ exercise, onComplete }: ExerciseComponentProps) {
       >
         <Text style={styles.itemLabel}>{item.text}</Text>
       </Pressable>
+      {item.side === 'bs' ? <WordSpeaker audio={audio} text={item.text} /> : null}
+      </View>
     );
   }
 
@@ -121,6 +128,8 @@ export function MatchPairs({ exercise, onComplete }: ExerciseComponentProps) {
 }
 
 const styles = StyleSheet.create({
+  cardRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  grow: { flex: 1 },
   container: { flex: 1, gap: spacing.md },
   prompt: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: color.blue900 },
   columns: { flexDirection: 'row', gap: spacing.md },
