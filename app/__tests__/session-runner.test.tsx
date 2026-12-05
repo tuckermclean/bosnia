@@ -1303,3 +1303,30 @@ describe('A22-AC-3 reopen with the app staleTime', () => {
     expect(screen.queryByText('Prompt 1')).toBeNull();
   });
 });
+
+describe('A22-AC-2 the Exercise each component receives', () => {
+  it('A22-AC-2: each exercise reaches its component as an Exercise with the session\'s id, index and review status', async () => {
+    serveHome({ lessonMode: 'sessions' });
+    const session = makeSession('sess-ex', { reviewStatus: 'unreviewed' });
+    serveSessions(session);
+    const mc = require('@/features/lesson/exercises/MultipleChoice') as {
+      MultipleChoice: (props: Record<string, unknown>) => unknown;
+    };
+    const spy = jest.spyOn(mc, 'MultipleChoice');
+    try {
+      await openSession('sess-ex');
+      await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+      expect(spy).toHaveBeenCalled();
+      expect(spy.mock.calls[0][0].exercise).toMatchObject({
+        id: 'sess-ex:0',
+        lessonId: 'sess-ex',
+        orderIndex: 0,
+        type: session.exercises[0].type,
+        reviewStatus: 'unreviewed',
+        payload: session.exercises[0].payload,
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
