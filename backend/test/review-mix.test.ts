@@ -351,6 +351,22 @@ describe("B32 candidates", () => {
   });
 });
 
+describe("B32 candidates: weak order", () => {
+  it("B32-AC-1: the weak, not-due candidates come weakest first, not in pool order", async () => {
+    const cx = await boot();
+    const u = await signUp(cx.app);
+    await setProgress(cx, u.userId, S1, 1);
+    await setProgress(cx, u.userId, S2, 0);
+    // a1 answered right an hour ago (strength 2), a2 wrong an hour ago (strength 1): both weak and not due (one day);
+    // every other item of skill one is seen, strong and not due, so the two weak ones are the only candidates
+    await remember(cx, u.userId, a(1), [[ago(0, 1), true]]);
+    await remember(cx, u.userId, a(2), [[ago(0, 1), false]]);
+    for (const id of [a(3), a(4), a(5), a(6), sen(1), sen(2)]) await remember(cx, u.userId, id, strong(1));
+    expect(await reviewIdsWith(cx, u.token, "0.08")).toEqual([a(2)]);
+    expect(await reviewIdsWith(cx, u.token, "0.17")).toEqual([a(1), a(2)].sort());
+  });
+});
+
 describe("B32 candidates: a seen sentence", () => {
   it("B32-AC-1: a seen sentence, due or weak, is a candidate only when every word of it is seen; it still comes up in practice as a seen item", async () => {
     const cx = await boot();
