@@ -96,6 +96,8 @@ export interface ExercisePayload {
   audioUrl?: string;
   /** Reference audio per voice; entries may be `PLACEHOLDER://…` sentinels. */
   audio?: { voice: string; url: string }[];
+  /** Reference audio per Bosnian string of the exercise (prompt, choices, answer, pairs); entries may be placeholders. */
+  wordAudio?: { text: string; audio: { voice: string; url: string }[] }[];
   translationDirection?: TranslationDirection;
 }
 

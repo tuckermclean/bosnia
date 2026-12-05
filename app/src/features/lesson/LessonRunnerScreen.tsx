@@ -72,7 +72,11 @@ function LessonRunnerBody({
     const map = new Map<string, number>();
     let n = 0;
     exercises.forEach((e, i) => {
-      if ((e.payload.audio && e.payload.audio.length > 0) || e.payload.audioUrl) map.set(`${i}`, n++);
+      if (
+        (e.payload.audio && e.payload.audio.length > 0) ||
+        e.payload.audioUrl ||
+        (e.payload.wordAudio && e.payload.wordAudio.length > 0)
+      ) map.set(`${i}`, n++);
     });
     return map;
   }, [exercises]);
