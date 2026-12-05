@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDeps } from "../deps.js";
 import type { LearningSettings } from "../learning-settings.js";
@@ -18,7 +18,7 @@ import {
 import { HttpError, requireAuth, userIdOf } from "../http.js";
 import { assembleSession } from "../services/assembler.js";
 import type { PoolItem } from "../services/exercise-templates.js";
-import { getMemoryScheme, loadMemory, recordMemory } from "../services/memory.js";
+import { getMemoryScheme, loadMemory, recordMemory, type ItemState } from "../services/memory.js";
 import { isSkillUnlocked } from "../services/progression.js";
 import { applyHeartRegen, awardCrown, computeStreak } from "./progress.js";
 
@@ -92,6 +92,7 @@ async function sessionView(deps: AppDeps, row: SessionRow) {
       type: e.type,
       payload: e.payload,
       itemIds: e.itemIds,
+      ...((e as { skillId?: string }).skillId ? { skillId: (e as { skillId?: string }).skillId } : {}),
     })),
     answers,
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
@@ -104,18 +105,31 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
 
   app.post("/api/sessions", { preHandler: requireAuth }, async (request, reply) => {
     const userId = userIdOf(request);
-    const parsed = z.object({ skillId: z.string().min(1) }).safeParse(request.body);
-    if (!parsed.success) throw new HttpError(400, "skillId is required");
-    const { skillId } = parsed.data;
+    const parsed = z
+      .object({ skillId: z.string().min(1).optional(), kind: z.literal("practice").optional() })
+      .safeParse(request.body);
+    if (!parsed.success || (parsed.data.skillId === undefined) === (parsed.data.kind === undefined)) {
+      throw new HttpError(400, "Exactly one of skillId and kind: practice is required");
+    }
+    const skillId = parsed.data.skillId ?? null;
 
-    const skill = (await db.select({ id: skills.id }).from(skills).where(eq(skills.id, skillId)).limit(1))[0];
-    if (!skill) throw new HttpError(404, "Skill not found");
-    if (!(await isSkillUnlocked(db, userId, skillId))) throw new HttpError(403, "Skill is locked");
+    if (skillId !== null) {
+      const skill = (await db.select({ id: skills.id }).from(skills).where(eq(skills.id, skillId)).limit(1))[0];
+      if (!skill) throw new HttpError(404, "Skill not found");
+      if (!(await isSkillUnlocked(db, userId, skillId))) throw new HttpError(403, "Skill is locked");
+    }
+    const crowned = (
+      await db
+        .select({ skillId: userSkillProgress.skillId })
+        .from(userSkillProgress)
+        .where(and(eq(userSkillProgress.userId, userId), gte(userSkillProgress.crownLevel, 1)))
+    ).map((r) => r.skillId);
+    if (skillId === null && crowned.length === 0) throw new HttpError(409, "Nothing to practise yet");
 
     const rows = (await db.select().from(poolItems)) as PoolItem[];
     const pool = new Map<string, PoolItem[]>();
     for (const r of rows) if (r.skillId !== null) pool.set(r.skillId, [...(pool.get(r.skillId) ?? []), r]);
-    if ((pool.get(skillId) ?? []).length === 0) throw new HttpError(409, "Skill has no pool items");
+    if (skillId !== null && (pool.get(skillId) ?? []).length === 0) throw new HttpError(409, "Skill has no pool items");
 
     const order = await db
       .select({ id: skills.id, skillOrder: skills.orderIndex, unitOrder: units.orderIndex })
@@ -124,7 +138,45 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
     const skillOrder = order.sort((a, b) => a.unitOrder - b.unitOrder || a.skillOrder - b.skillOrder).map((r) => r.id);
 
     const now = new Date();
-    const memory = await loadMemory(db, userId, (pool.get(skillId) ?? []).map((i) => i.id));
+    const scheme = getMemoryScheme(settings);
+    // the crowned skills' items in course order, words before sentences, each with its position in that list
+    const crownedSet = new Set(crowned);
+    const reviewPool: PoolItem[] = [];
+    for (const id of skillOrder) {
+      if (!crownedSet.has(id)) continue;
+      const items = pool.get(id) ?? [];
+      const by = (kind: string) => items.filter((i) => i.kind === kind).sort((x, y) => x.orderIndex - y.orderIndex);
+      reviewPool.push(...by("word"), ...by("sentence"));
+    }
+    const rank = new Map(reviewPool.map((i, idx) => [i.id, idx]));
+    const memoryIds = new Set<string>(reviewPool.map((i) => i.id));
+    for (const i of pool.get(skillId ?? "") ?? []) memoryIds.add(i.id);
+    for (const i of reviewPool) for (const w of i.words) memoryIds.add(w);
+    const memory = await loadMemory(db, userId, [...memoryIds]);
+    const stateOf = (i: PoolItem): ItemState | undefined => memory.get(i.id);
+    const byRank = (x: PoolItem, y: PoolItem) => rank.get(x.id)! - rank.get(y.id)!;
+
+    const pickable = reviewPool.filter((i) => i.skillId !== skillId);
+    const due = pickable
+      .filter((i) => stateOf(i) !== undefined && scheme.isDue(stateOf(i)!, now))
+      .sort((x, y) => stateOf(x)!.nextDue.getTime() - stateOf(y)!.nextDue.getTime() || byRank(x, y));
+    const unseen = pickable
+      .filter((i) => stateOf(i) === undefined && (i.kind === "word" || i.words.every((w) => memory.has(w))))
+      .sort(byRank);
+    const weak = pickable
+      .filter((i) => stateOf(i) !== undefined && !scheme.isDue(stateOf(i)!, now) && scheme.isWeak(stateOf(i)!))
+      .sort((x, y) => stateOf(x)!.strength - stateOf(y)!.strength || byRank(x, y));
+    const candidates = [...due, ...unseen, ...weak];
+
+    let reviewCandidates = candidates;
+    if (skillId === null) {
+      const taken = new Set(candidates.map((i) => i.id));
+      const others = reviewPool
+        .filter((i) => stateOf(i) !== undefined && !taken.has(i.id))
+        .sort((x, y) => stateOf(x)!.lastSeen.getTime() - stateOf(y)!.lastSeen.getTime() || byRank(x, y));
+      reviewCandidates = [...candidates, ...others];
+    }
+
     const seed = randomBytes(4).readUInt32BE(0);
     const plan = assembleSession({
       skillId,
@@ -132,15 +184,15 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
       skillOrder,
       instructions: rows.filter((r) => r.kind === "instruction"),
       memory,
-      reviewCandidates: [],
-      settings,
+      reviewCandidates,
+      settings: skillId === null ? { ...settings, reviewShare: 1 } : settings,
       now,
       seed,
     });
 
     const inserted = await db
       .insert(learningSessions)
-      .values({ id: randomUUID(), userId, skillId, kind: "skill", seed, plan, createdAt: now })
+      .values({ id: randomUUID(), userId, skillId, kind: skillId === null ? "practice" : "skill", seed, plan, createdAt: now })
       .returning();
     reply.status(201);
     return { session: await sessionView(deps, inserted[0]!) };
@@ -308,7 +360,7 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
       await tx.update(userStats).set(finalStats).where(eq(userStats.userId, userId));
 
       let skillComplete = false;
-      let crownLevel = 0;
+      let crownLevel: number | null = row.skillId ? 0 : null;
       let unlockedSkillIds: string[] = [];
       if (row.skillId) {
         const progress = (

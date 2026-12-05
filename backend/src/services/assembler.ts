@@ -11,11 +11,12 @@ import {
 } from "./exercise-templates.js";
 import { getMemoryScheme, type ItemState } from "./memory.js";
 
-export type PlannedExercise = BuiltExercise;
+/** A built exercise; a review exercise (and every one of a practice session) carries its items' skill. */
+export type PlannedExercise = BuiltExercise & { skillId?: string };
 export type SessionPlan = PlannedExercise[];
 
 export interface AssemblerInput {
-  skillId: string;
+  skillId: string | null;
   pool: Map<string, PoolItem[]>;
   skillOrder: string[];
   instructions: PoolItem[];
@@ -83,10 +84,10 @@ export function assembleSession(input: AssemblerInput): SessionPlan {
   /** The role an item takes: the wanted one, or the other when it has no kind of it. */
   const takeRole = (kinds: string[], want: Role): Role => (kindsOfRole(kinds, want).length > 0 ? want : other(want));
 
-  const exercises: BuiltExercise[] = [];
+  const exercises: PlannedExercise[] = [];
 
   // ---- the current skill's items
-  const current = ordered.get(input.skillId) ?? [];
+  const current = input.skillId === null ? [] : (ordered.get(input.skillId) ?? []);
   const pos = new Map(current.map((i, idx) => [i.id, idx]));
   const byPool = (a: PoolItem, b: PoolItem) => (pos.get(a.id) ?? 0) - (pos.get(b.id) ?? 0);
   const stateOf = (i: PoolItem) => memory.get(i.id);
@@ -107,7 +108,7 @@ export function assembleSession(input: AssemblerInput): SessionPlan {
   const fresh = new Set<string>([...newWords, ...newSentences].map((i) => i.id));
   const scan = [...weak, ...due, ...newWords, ...newSentences, ...rest];
 
-  const ctx = ctxFor(input.skillId);
+  const ctx = ctxFor(input.skillId ?? "");
   const taken: Taken[] = [];
   let newTaken = 0;
   let count = 0;
@@ -141,42 +142,55 @@ export function assembleSession(input: AssemblerInput): SessionPlan {
   }
 
   // ---- top-up
-  if (count < c) {
-    const four = taken
-      .filter((t) => t.item.kind === "word" && t.built.some((k) => ROLE_OF.get(k) === "recognition"))
-      .slice(0, 4)
-      .map((t) => t.item);
-    if (four.length === 4) {
-      const m = buildExercise("match", four, ctx, rng);
-      if (m) {
-        exercises.push(m);
-        count++;
+  /** B30's top-up over `list`: a match of the first four words with a recognition exercise, then the unbuilt kinds in turn. */
+  const topUp = (list: Taken[], target: number, mark: boolean) => {
+    const add = (e: BuiltExercise, item: PoolItem) => {
+      exercises.push(mark && item.skillId !== null ? { ...e, skillId: item.skillId } : e);
+      count++;
+    };
+    if (count < target) {
+      const four = list
+        .filter((t) => t.item.kind === "word" && t.built.some((k) => ROLE_OF.get(k) === "recognition"))
+        .slice(0, 4)
+        .map((t) => t.item);
+      if (four.length === 4) {
+        const m = buildExercise("match", four, mark ? ctxFor(four[0]!.skillId ?? "") : ctx, rng);
+        if (m) add(m, four[0]!);
       }
     }
-  }
-  for (let progress = true; progress && count < c; ) {
-    progress = false;
-    for (const t of taken) {
-      if (count >= c) break;
-      const left = t.kinds.filter((k) => !t.built.includes(k));
-      if (left.length === 0) continue;
-      const e = make(t.item, left, t.ctx);
-      if (!e) continue;
-      exercises.push(e);
-      t.built.push(e.kind);
-      count++;
-      progress = true;
+    for (let progress = true; progress && count < target; ) {
+      progress = false;
+      for (const t of list) {
+        if (count >= target) break;
+        const left = t.kinds.filter((k) => !t.built.includes(k));
+        if (left.length === 0) continue;
+        const e = make(t.item, left, t.ctx);
+        if (!e) continue;
+        add(e, t.item);
+        t.built.push(e.kind);
+        progress = true;
+      }
     }
-  }
+  };
+  topUp(taken, c, false);
 
   // ---- review exercises
+  const reviewTaken: Taken[] = [];
   for (const cand of input.reviewCandidates.slice(0, r)) {
     const cctx = ctxFor(cand.skillId ?? "");
     const kinds = kindsFor(cand, cctx);
     const state = memory.get(cand.id);
     const role = takeRole(kinds, state === undefined || state.strength <= 2 ? "recognition" : "production");
     const e = make(cand, kindsOfRole(kinds, role), cctx);
-    if (e) exercises.push(e);
+    if (e) {
+      exercises.push(cand.skillId !== null ? { ...e, skillId: cand.skillId } : e);
+      reviewTaken.push({ item: cand, ctx: cctx, kinds, built: [e.kind] });
+    }
+  }
+  // ---- a practice session (no current skill): the top-up runs over the review items taken
+  if (input.skillId === null) {
+    count = exercises.length;
+    topUp(reviewTaken, n, true);
   }
 
   // ---- order
@@ -184,7 +198,7 @@ export function assembleSession(input: AssemblerInput): SessionPlan {
     .map((e, i) => ({ e, i }))
     .sort((a, b) => a.e.tier - b.e.tier || (a.e.role === b.e.role ? 0 : a.e.role === "recognition" ? -1 : 1) || a.i - b.i)
     .map((x) => x.e);
-  const shares = (a: BuiltExercise, b: BuiltExercise) => a.itemIds.some((x) => b.itemIds.includes(x));
+  const shares = (a: PlannedExercise, b: PlannedExercise) => a.itemIds.some((x) => b.itemIds.includes(x));
   for (let changed = true, guard = 0; changed && guard < plan.length + 2; guard++) {
     changed = false;
     for (let i = 1; i < plan.length; i++) {
