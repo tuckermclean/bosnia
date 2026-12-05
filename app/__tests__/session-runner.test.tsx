@@ -1399,3 +1399,54 @@ describe('A22-AC-2 the slot counts every audio field', () => {
     }
   });
 });
+
+describe('A22-AC-4 resume with the last exercise recorded', () => {
+  it('A22-AC-4: when the last exercise is already recorded, answering the one before it ends the session', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 2 });
+    serveSessions(
+      makeSession('sess-1', { answers: [{ index: 2, correct: true, expected: 'tacno' } as never] }, 3),
+    );
+    serveVerdicts();
+    mockSessionComplete.mockResolvedValue(completeReply({ passed: true, total: 3, correct: 3 }));
+    await openSession('sess-1');
+
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+    await answerMc(true);
+
+    await waitFor(() => expect(screen.getByText('Session complete!')).toBeTruthy());
+    expect(mockSessionComplete).toHaveBeenCalledTimes(1);
+    const indexes = mockSessionAnswer.mock.calls.map((c) => (c[1] as { index: number }).index);
+    expect(indexes).not.toContain(2);
+  });
+});
+
+describe('A22-AC-3 resume with consecutive recorded exercises', () => {
+  it('A22-AC-3: two recorded exercises in a row are both skipped', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 2 });
+    serveSessions(
+      makeSession(
+        'sess-1',
+        {
+          answers: [
+            { index: 1, correct: true, expected: 'tacno' } as never,
+            { index: 2, correct: true, expected: 'tacno' } as never,
+          ],
+        },
+        4,
+      ),
+    );
+    serveVerdicts();
+    await openSession('sess-1');
+
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Prompt 4')).toBeTruthy());
+    expect(screen.queryByText('Prompt 2')).toBeNull();
+    expect(screen.queryByText('Prompt 3')).toBeNull();
+    const indexes = mockSessionAnswer.mock.calls.map((c) => (c[1] as { index: number }).index);
+    expect(indexes).not.toContain(1);
+    expect(indexes).not.toContain(2);
+  });
+});
