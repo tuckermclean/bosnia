@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import type { ExerciseComponentProps } from './types';
-import { WordSpeaker } from '../WordSpeaker';
 import { useWordAudio } from '../useWordAudio';
 
 
@@ -50,6 +49,7 @@ export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: E
   const allMatched = pairs.length > 0 && matchedPairIds.size === pairs.length;
 
   function trySelect(item: MatchItem) {
+    if (item.side === 'bs') audio.play(item.text);
     if (matchedPairIds.has(item.pairId) || wrongFlash) return;
 
     if (item.side === 'bs') {
@@ -88,7 +88,7 @@ export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: E
       <Pressable
         testID={`match-${item.key}`}
         onPress={() => trySelect(item)}
-        disabled={isMatched}
+        accessibilityState={{ disabled: isMatched }}
         style={[
           styles.item,
           styles.grow,
@@ -99,7 +99,6 @@ export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: E
       >
         <Text style={styles.itemLabel}>{item.text}</Text>
       </Pressable>
-      {item.side === 'bs' ? <WordSpeaker audio={audio} text={item.text} /> : null}
       </View>
     );
   }

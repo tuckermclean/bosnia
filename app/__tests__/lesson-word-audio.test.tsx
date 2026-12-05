@@ -209,27 +209,28 @@ async function open(c: ReturnType<typeof load>, comp: any, exercise: Exercise, o
 }
 
 describe('Multiple choice', () => {
-  it('shows speakers for the prompt and the choices with an item, none for a choice without; pressing one plays its URL and selects no choice (A20-AC-1)', async () => {
+  it('shows a speaker for the prompt only, none beside a choice; pressing a choice selects it and plays its URL (A20-AC-1, A25-AC-1)', async () => {
     const c = load();
     await open(c, c.MultipleChoice, mc('mc1'));
 
     expect(speaker('dobar dan')).toBeTruthy();
-    expect(speaker('zdravo')).toBeTruthy();
-    expect(speaker('hvala')).toBeTruthy();
+    expect(maybeSpeaker('zdravo') === null).toBe(true);
+    expect(maybeSpeaker('hvala') === null).toBe(true);
     expect(maybeSpeaker('molim')).toBeNull();
-    expect(allSpeakers().length).toBe(3);
+    expect(allSpeakers().length).toBe(1);
     expect(mockPlay).not.toHaveBeenCalled();
 
-    await c.fireEvent.press(speaker('hvala'));
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-hvala'));
     expect(mockPlay).toHaveBeenCalledTimes(1);
     expect(mockPlaySources).toEqual([f('hvala')]);
-    expect(isEnabled('check-button')).toBe(false);
-    for (const w of ['zdravo', 'hvala', 'molim']) {
+    expect(isEnabled('check-button')).toBe(true);
+    for (const w of ['zdravo', 'molim']) {
       expect(rntl.screen.getByTestId(`choice-${w}`).props.accessibilityState?.selected).not.toBe(true);
     }
+    expect(rntl.screen.getByTestId('choice-hvala').props.accessibilityState?.selected).toBe(true);
   });
 
-  it('speakers still play after Check, whatever the choice, and change nothing (A20-AC-1)', async () => {
+  it('a press on a choice still plays after Check, whatever the choice, and changes nothing (A20-AC-1, A25-AC-4)', async () => {
     const c = load();
     await open(c, c.MultipleChoice, mc('mc2'));
     await c.fireEvent.press(rntl.screen.getByTestId('choice-hvala'));
@@ -237,7 +238,7 @@ describe('Multiple choice', () => {
     await flush();
     mockPlaySources = [];
 
-    await c.fireEvent.press(speaker('zdravo'));
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
     expect(mockPlaySources).toEqual([f('zdravo')]);
     expect(rntl.screen.getByTestId('choice-hvala').props.accessibilityState?.selected).toBe(true);
     expect(rntl.screen.getByTestId('choice-zdravo').props.accessibilityState?.selected).not.toBe(true);
@@ -245,36 +246,37 @@ describe('Multiple choice', () => {
 });
 
 describe('Word bank', () => {
-  it('every tile with an item has a speaker in the bank and in the built sentence; pressing one plays its URL and moves no tile (A20-AC-1)', async () => {
+  it('no tile has a speaker in the bank or in the built sentence; pressing a tile plays its URL and moves it (A20-AC-1, A25-AC-2)', async () => {
     const c = load();
     await open(c, c.WordBank, wb('wb1'));
 
     const bank = () => rntl.within(rntl.screen.getByTestId('word-bank-bank'));
     const built = () => rntl.within(rntl.screen.getByTestId('word-bank-built'));
-    expect(bank().getByRole('button', { name: 'Play dobar' })).toBeTruthy();
-    expect(bank().getByRole('button', { name: 'Play dan' })).toBeTruthy();
+    expect(bank().queryByRole('button', { name: 'Play dobar' }) === null).toBe(true);
+    expect(bank().queryByRole('button', { name: 'Play dan' }) === null).toBe(true);
     expect(bank().queryByRole('button', { name: 'Play molim' })).toBeNull();
 
-    await c.fireEvent.press(bank().getByRole('button', { name: 'Play dan' }));
+    await c.fireEvent.press(rntl.screen.getByTestId('bank-dan-1'));
     expect(mockPlaySources).toEqual([f('dan')]);
-    expect(rntl.screen.queryByTestId('bank-dan-1')).toBeTruthy();
+    expect(rntl.screen.queryByTestId('bank-dan-1') === null).toBe(true);
     expect(built().queryByRole('button', { name: 'Play dan' })).toBeNull();
 
-    // Add a tile: its speaker moves to the built sentence.
+    // Add a tile: it moves to the built sentence, with no speaker.
     await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
+    expect(mockPlaySources).toEqual([f('dan'), f('dobar')]);
     expect(rntl.screen.queryByTestId('bank-dobar-0')).toBeNull();
-    expect(built().getByRole('button', { name: 'Play dobar' })).toBeTruthy();
+    expect(built().queryByRole('button', { name: 'Play dobar' }) === null).toBe(true);
     expect(bank().queryByRole('button', { name: 'Play dobar' })).toBeNull();
 
     mockPlaySources = [];
-    await c.fireEvent.press(built().getByRole('button', { name: 'Play dobar' }));
+    await c.fireEvent.press(rntl.screen.getByTestId('built-dobar-0'));
     expect(mockPlaySources).toEqual([f('dobar')]);
-    // The tile is still built, not moved back.
-    expect(rntl.screen.queryByTestId('built-dobar-0')).toBeTruthy();
-    expect(rntl.screen.queryByTestId('bank-dobar-0')).toBeNull();
+    // The tile is moved back to the bank.
+    expect(rntl.screen.queryByTestId('built-dobar-0') === null).toBe(true);
+    expect(rntl.screen.queryByTestId('bank-dobar-0') !== null).toBe(true);
   });
 
-  it('after Check the feedback has a speaker for the answer that plays the answer URL, and changes nothing (A20-AC-1, A20-AC-4)', async () => {
+  it('after Check the feedback has a speaker for the answer that plays the answer URL, and changes nothing (A20-AC-1, A20-AC-4, A25-AC-4)', async () => {
     const c = load();
     await open(c, c.WordBank, wb('wb2'));
     await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
@@ -286,35 +288,36 @@ describe('Word bank', () => {
     expect(rntl.screen.getByText('Continue')).toBeTruthy();
     await c.fireEvent.press(speaker('dobar dan'));
     expect(mockPlaySources).toEqual([f('dobar dan')]);
-    await c.fireEvent.press(speaker('dan'));
+    await c.fireEvent.press(rntl.screen.getByTestId('built-dan-1'));
     expect(mockPlaySources).toEqual([f('dobar dan'), f('dan')]);
     expect(rntl.screen.getByText('Continue')).toBeTruthy();
   });
 });
 
 describe('Match pairs', () => {
-  it('each Bosnian card with an item has a speaker, no English card has one; pressing speakers selects and matches nothing, and the exercise completes with correct true (A20-AC-1)', async () => {
+  it('no card has a speaker; pressing a Bosnian card plays it and selects it, and the exercise completes with correct true (A20-AC-1, A25-AC-3, A25-AC-4)', async () => {
     const c = load();
     const onComplete = jest.fn();
     await open(c, c.MatchPairs, mp('mp1'), onComplete);
 
-    expect(speaker('zdravo')).toBeTruthy();
-    expect(speaker('hvala')).toBeTruthy();
+    expect(maybeSpeaker('zdravo') === null).toBe(true);
+    expect(maybeSpeaker('hvala') === null).toBe(true);
     expect(maybeSpeaker('molim')).toBeNull();
     for (const en of ['hello', 'thanks', 'please']) expect(maybeSpeaker(en)).toBeNull();
-    expect(allSpeakers().length).toBe(2);
+    expect(allSpeakers().length).toBe(0);
 
-    await c.fireEvent.press(speaker('zdravo'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-0'));
     expect(mockPlaySources).toEqual([f('zdravo')]);
-    await c.fireEvent.press(speaker('hvala'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-1'));
     expect(mockPlaySources).toEqual([f('zdravo'), f('hvala')]);
 
-    // A card selected, then a speaker pressed: the speaker neither selects nor matches.
+    // A card selected, then the same card pressed again: it plays and stays selected.
     await c.fireEvent.press(rntl.screen.getByTestId('match-bs-0'));
-    await c.fireEvent.press(speaker('hvala'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-0'));
     await c.fireEvent.press(rntl.screen.getByTestId('match-en-0'));
     await c.fireEvent.press(rntl.screen.getByTestId('match-en-1'));
-    await c.fireEvent.press(speaker('zdravo'));
+    // A matched card pressed: it plays and changes nothing.
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-0'));
     await c.fireEvent.press(rntl.screen.getByTestId('match-bs-1'));
     await c.fireEvent.press(rntl.screen.getByTestId('match-bs-2'));
     await c.fireEvent.press(rntl.screen.getByTestId('match-en-2'));
@@ -358,10 +361,10 @@ describe('No recording', () => {
     expect(mockPlay).not.toHaveBeenCalled();
   });
 
-  it('a string whose item is missing has no speaker while another has one, and Check on it plays nothing (A20-AC-2)', async () => {
+  it('a string whose item is missing has no speaker, a press on another plays it, and Check on the missing one plays nothing (A20-AC-2, A25-AC-7)', async () => {
     const c = load();
     await open(c, c.MultipleChoice, mc('nr7', { wordAudio: [item('hvala')] }, 'zdravo'));
-    expect(maybeSpeaker('hvala')).toBeTruthy();
+    expect(maybeSpeaker('hvala') === null).toBe(true);
     expect(maybeSpeaker('zdravo')).toBeNull();
     expect(maybeSpeaker('dobar dan')).toBeNull();
     await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
@@ -380,7 +383,7 @@ describe('Nothing on open', () => {
     const c = load();
     const exercise = (make as () => Exercise)();
     const r = await open(c, (c as any)[name], exercise);
-    expect(allSpeakers().length).toBeGreaterThan(0);
+    expect(allSpeakers().length).toBe(name === 'MultipleChoice' ? 1 : 0);
     await r.rerender(c.h((c as any)[name], { exercise, onComplete: jest.fn() }));
     await flush();
     expect(mockPlay).not.toHaveBeenCalled();
@@ -395,7 +398,7 @@ describe('The voice', () => {
     await open(c, c.MultipleChoice, mc('v1'));
     for (const w of ['dobar dan', 'zdravo', 'hvala']) {
       mockPlaySources = [];
-      await c.fireEvent.press(speaker(w));
+      await c.fireEvent.press(w === 'dobar dan' ? speaker(w) : rntl.screen.getByTestId(`choice-${w}`));
       expect(mockPlaySources).toEqual([f(w)]);
     }
   });
@@ -406,7 +409,7 @@ describe('The voice', () => {
     await open(c, c.MultipleChoice, mc('v2'));
     for (const w of ['dobar dan', 'zdravo', 'hvala']) {
       mockPlaySources = [];
-      await c.fireEvent.press(speaker(w));
+      await c.fireEvent.press(w === 'dobar dan' ? speaker(w) : rntl.screen.getByTestId(`choice-${w}`));
       expect(mockPlaySources).toEqual([m(w)]);
     }
   });
@@ -415,12 +418,12 @@ describe('The voice', () => {
     mockStore.set(VOICE_KEY, 'male');
     const c = load();
     const r = await open(c, c.WordBank, wb('v3'));
-    await c.fireEvent.press(speaker('dobar'));
+    await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
     expect(mockPlaySources).toEqual([m('dobar')]);
     await r.unmount();
     mockPlaySources = [];
     await open(c, c.MatchPairs, mp('v4'));
-    await c.fireEvent.press(speaker('hvala'));
+    await c.fireEvent.press(rntl.screen.getByTestId('match-bs-1'));
     expect(mockPlaySources).toEqual([m('hvala')]);
   });
 
@@ -435,8 +438,8 @@ describe('The voice', () => {
     };
     const c = load();
     await open(c, c.MultipleChoice, mc('v5', { wordAudio: [item('zdravo'), only] }));
-    expect(speaker('molim')).toBeTruthy();
-    await c.fireEvent.press(speaker('molim'));
+    expect(maybeSpeaker('molim') === null).toBe(true);
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-molim'));
     expect(mockPlaySources).toEqual([url('molim-only-m')]);
   });
 
@@ -451,7 +454,7 @@ describe('The voice', () => {
     };
     const c = load();
     await open(c, c.MultipleChoice, mc('v6', { wordAudio: [only] }));
-    await c.fireEvent.press(speaker('molim'));
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-molim'));
     expect(mockPlaySources).toEqual([url('molim-only-f')]);
   });
 });
@@ -466,7 +469,7 @@ describe('Slots', () => {
 
     // First: its speakers play the female URL.
     expect(mockPlay).not.toHaveBeenCalled();
-    await c.fireEvent.press(speaker('zdravo'));
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
     await c.fireEvent.press(speaker('dobar dan'));
     expect(mockPlaySources).toEqual([f('zdravo'), f('dobar dan')]);
 
@@ -504,15 +507,16 @@ describe('The answer after Check', () => {
     const c = load();
     await open(c, c.MultipleChoice, mc('ck1'));
     await c.fireEvent.press(rntl.screen.getByTestId(`choice-${choice}`));
-    expect(mockPlay).not.toHaveBeenCalled();
+    mockPlay.mockClear();
+    mockPlaySources = [];
     await c.fireEvent.press(rntl.screen.getByText('Check'));
     expect(mockPlaySources).toEqual([f('zdravo')]);
     await flush();
     expect(mockPlay).toHaveBeenCalledTimes(1);
     expect(mockPlaySources).toEqual([f('zdravo')]);
 
-    // The speaker replays it.
-    await c.fireEvent.press(speaker('zdravo'));
+    // A press on the answer's choice replays it.
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
     expect(mockPlaySources).toEqual([f('zdravo'), f('zdravo')]);
   });
 
@@ -523,7 +527,8 @@ describe('The answer after Check', () => {
     const c = load();
     await open(c, c.WordBank, wb('ck2'));
     for (const t of tiles) await c.fireEvent.press(rntl.screen.getByTestId(t));
-    expect(mockPlay).not.toHaveBeenCalled();
+    mockPlay.mockClear();
+    mockPlaySources = [];
     await c.fireEvent.press(rntl.screen.getByText('Check'));
     expect(mockPlaySources).toEqual([f('dobar dan')]);
     await flush();
@@ -543,9 +548,11 @@ describe('The answer after Check', () => {
 
     await open(c, c.WordBank, wb('ck4', { wordAudio: [item('dobar'), item('dan')] }));
     await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
+    mockPlay.mockClear();
+    mockPlaySources = [];
     await c.fireEvent.press(rntl.screen.getByText('Check'));
     await flush();
-    expect(allSpeakers().length).toBeGreaterThan(0);
+    expect(allSpeakers().length).toBe(0);
     expect(mockPlay).not.toHaveBeenCalled();
   });
 
@@ -554,10 +561,12 @@ describe('The answer after Check', () => {
     const c = load();
     const r = await open(c, c.MultipleChoice, mc('ck5'));
     await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
+    mockPlay.mockClear();
     await c.fireEvent.press(rntl.screen.getByText('Check'));
     await flush();
     expect(mockPlay).not.toHaveBeenCalled();
-    await c.fireEvent.press(speaker('zdravo'));
+    mockPlaySources = [];
+    await c.fireEvent.press(rntl.screen.getByTestId('choice-zdravo'));
     expect(mockPlaySources).toEqual([f('zdravo')]);
     await r.unmount();
 
@@ -566,6 +575,8 @@ describe('The answer after Check', () => {
     await open(c, c.WordBank, wb('ck6'));
     await c.fireEvent.press(rntl.screen.getByTestId('bank-dobar-0'));
     await c.fireEvent.press(rntl.screen.getByTestId('bank-dan-1'));
+    mockPlay.mockClear();
+    mockPlaySources = [];
     await c.fireEvent.press(rntl.screen.getByText('Check'));
     await flush();
     expect(mockPlay).not.toHaveBeenCalled();
@@ -612,8 +623,16 @@ describe('Slots across the three exercise types', () => {
   };
   const pressAndExpect = async (c: C, text: string, expected: string) => {
     mockPlaySources = [];
-    await c.fireEvent.press(speaker(text));
+    await c.fireEvent.press(maybeSpeaker(text) ?? rntl.screen.getByText(text));
     expect(mockPlaySources).toEqual([expected]);
+  };
+  // A word bank tile moves when pressed: press it, then press it back, each plays.
+  const pressTileAndExpect = async (c: C, text: string, expected: string) => {
+    mockPlaySources = [];
+    await c.fireEvent.press(rntl.screen.getByText(text));
+    expect(mockPlaySources).toEqual([expected]);
+    await c.fireEvent.press(rntl.screen.getByText(text));
+    expect(mockPlaySources).toEqual([expected, expected]);
   };
 
   it('with Alternate, a multiple-choice in slot 1 plays male, a word bank in slot 2 female and a match pairs in slot 3 male (A20-AC-3)', async () => {
@@ -628,8 +647,8 @@ describe('Slots across the three exercise types', () => {
     await pressAndExpect(c, 'dobar dan', m('dobar dan'));
     await answerMc(c);
 
-    await pressAndExpect(c, 'dobar', f('dobar'));
-    await pressAndExpect(c, 'dan', f('dan'));
+    await pressTileAndExpect(c, 'dobar', f('dobar'));
+    await pressTileAndExpect(c, 'dan', f('dan'));
     await answerWb(c);
 
     await pressAndExpect(c, 'zdravo', m('zdravo'));
@@ -645,8 +664,8 @@ describe('Slots across the three exercise types', () => {
     await pressAndExpect(c, 'zdravo', f('zdravo'));
     await answerMc(c);
 
-    await pressAndExpect(c, 'dobar', m('dobar'));
-    await pressAndExpect(c, 'dan', m('dan'));
+    await pressTileAndExpect(c, 'dobar', m('dobar'));
+    await pressTileAndExpect(c, 'dan', m('dan'));
     await answerWb(c);
 
     await pressAndExpect(c, 'zdravo', f('zdravo'));
