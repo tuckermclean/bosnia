@@ -1142,3 +1142,140 @@ describe('A22-AC-2 exit', () => {
     await waitFor(() => expect(app).toHavePathname('/home'));
   });
 });
+
+// --- Slice 2 hardening: resume after a gap, fresh reopen, back and replace. ---
+
+/** Starts at `/other`, then pushes the session on top of it. */
+async function openSessionOverOther(id: string) {
+  const app = renderRouter(
+    {
+      '(tabs)/home': HomeWithQueries,
+      'session/[id]': SessionWithQueries,
+      'lesson/[id]': stub('Lesson stub'),
+      other: stub('Other stub'),
+    },
+    { initialUrl: '/other' },
+  );
+  await app;
+  await waitFor(() => expect(screen.getByText('Other stub')).toBeTruthy());
+  const { router } = require('expo-router') as typeof import('expo-router');
+  await act(async () => {
+    router.push(`/session/${id}` as never);
+  });
+  return { app, router };
+}
+
+describe('A22-AC-3 resume after a gap', () => {
+  it('A22-AC-3: answers recorded only for index 1 of three open at the first exercise and post index 0', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1', { answers: [{ index: 1, correct: true }] }, 3));
+    serveVerdicts();
+    await openSession('sess-1');
+
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    expect(screen.queryByText('Prompt 2')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('choice-tacno'));
+    await fireEvent.press(screen.getByTestId('check-button'));
+    await waitFor(() =>
+      expect(mockSessionAnswer).toHaveBeenCalledWith('sess-1', { index: 0, answer: { choice: 'tacno' } }),
+    );
+  });
+});
+
+describe('A22-AC-3 reopen reads the session fresh', () => {
+  async function reopenFlow(advanceBetween: boolean) {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1', {}, 3));
+    serveVerdicts();
+    const { app } = await openSession('sess-1', { fromHome: true });
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('✕'));
+    await waitFor(() => expect(app).toHavePathname('/home'));
+    if (advanceBetween) await settle(1000);
+
+    serveSessions(makeSession('sess-1', { answers: [{ index: 0, correct: true }] }, 3));
+    const { router } = require('expo-router') as typeof import('expo-router');
+    await act(async () => {
+      router.push('/session/sess-1' as never);
+    });
+    await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+    expect(screen.queryByText('Prompt 1')).toBeNull();
+  }
+
+  it('A22-AC-3: a session closed and reopened at once resumes at the second exercise', async () => {
+    await reopenFlow(false);
+  });
+
+  it('A22-AC-3: a session closed, left a while and reopened resumes at the second exercise', async () => {
+    await reopenFlow(true);
+  });
+});
+
+describe('A22-AC-2 the exits really go back', () => {
+  it('A22-AC-2: ✕ lands on the screen below the session, not on Learn', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1'));
+    const { app } = await openSessionOverOther('sess-1');
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('✕'));
+
+    await waitFor(() => expect(app).toHavePathname('/other'));
+  });
+
+  it('A22-AC-2: Go back after a rejected get lands on the screen below the session, not on Learn', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    mockSessionGet.mockRejectedValue(new Error('boom'));
+    const { app } = await openSessionOverOther('sess-1');
+    await waitFor(() => expect(screen.getByText("Couldn't load this session.")).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('Go back'));
+
+    await waitFor(() => expect(app).toHavePathname('/other'));
+  });
+});
+
+describe('A22-AC-4 the summary buttons replace the route', () => {
+  it('A22-AC-4: after Try Again, going back lands on the screen below, not on the old session', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1', { skillId: 'skill-open' }, 1), makeSession('sess-new', { skillId: 'skill-open' }, 1));
+    serveVerdicts({ 0: false });
+    mockSessionComplete.mockResolvedValue(completeReply({ passed: false, total: 1, correct: 0, wrong: 1 }));
+    mockSessionCreate.mockResolvedValue(makeSession('sess-new', { skillId: 'skill-open' }, 1));
+    const { app, router } = await openSessionOverOther('sess-1');
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(false);
+    await waitFor(() => expect(screen.getByText('Not quite there')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('Try Again'));
+    await waitFor(() => expect(app).toHavePathname('/session/sess-new'));
+    await act(async () => {
+      router.back();
+    });
+
+    await waitFor(() => expect(app).toHavePathname('/other'));
+  });
+
+  it('A22-AC-4: after Back to Home, going back lands on the screen below, not on the finished session', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(makeSession('sess-1', {}, 1));
+    serveVerdicts();
+    mockSessionComplete.mockResolvedValue(completeReply({ total: 1, correct: 1 }));
+    const { app, router } = await openSessionOverOther('sess-1');
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Session complete!')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('Back to Home'));
+    await waitFor(() => expect(app).toHavePathname('/home'));
+    await act(async () => {
+      router.back();
+    });
+
+    await waitFor(() => expect(app).toHavePathname('/other'));
+  });
+});
