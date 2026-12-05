@@ -1330,3 +1330,72 @@ describe('A22-AC-2 the Exercise each component receives', () => {
     }
   });
 });
+
+describe('A22-AC-3 resume skips the recorded exercises', () => {
+  it('A22-AC-3: after a gap, answering the first exercise skips the recorded one', async () => {
+    serveHome({ lessonMode: 'sessions', hearts: 2 });
+    serveSessions(makeSession('sess-1', { answers: [{ index: 1, correct: false }] }, 3));
+    serveVerdicts();
+    await openSession('sess-1');
+
+    await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+    expect(screen.getByLabelText(heartsLabel(1))).toBeTruthy();
+
+    await answerMc(true);
+    await waitFor(() => expect(screen.getByText('Prompt 3')).toBeTruthy());
+    expect(screen.queryByText('Prompt 2')).toBeNull();
+    expect(screen.getByLabelText(heartsLabel(1))).toBeTruthy();
+    const indexes = mockSessionAnswer.mock.calls.map((c) => (c[1] as { index: number }).index);
+    expect(indexes).not.toContain(1);
+  });
+});
+
+describe('A22-AC-2 the slot counts every audio field', () => {
+  it('A22-AC-2: the slot counts exercises with audioUrl or wordAudio, not only audio', async () => {
+    const voiceAudio = [{ voice: 'bs-BA-VesnaNeural', url: 'https://example.test/audio/f.mp3' }];
+    const base = { prompt: 'P', answer: 'tacno', choices: ['tacno', 'netacno'] };
+    serveHome({ lessonMode: 'sessions', hearts: 5 });
+    serveSessions(
+      makeSession(
+        'sess-1',
+        {
+          exercises: [
+            sessionExercise(0, 'multiple_choice', {
+              ...base,
+              prompt: 'Prompt 1',
+              wordAudio: [{ text: 'tacno', audio: voiceAudio }],
+            }),
+            sessionExercise(1, 'multiple_choice', { ...base, prompt: 'Prompt 2' }),
+            sessionExercise(2, 'multiple_choice', {
+              ...base,
+              prompt: 'Prompt 3',
+              audioUrl: 'https://example.test/audio/one.mp3',
+            }),
+          ],
+        },
+        0,
+      ),
+    );
+    serveVerdicts();
+    const mc = require('@/features/lesson/exercises/MultipleChoice') as {
+      MultipleChoice: (props: Record<string, unknown>) => unknown;
+    };
+    const spy = jest.spyOn(mc, 'MultipleChoice');
+    try {
+      await openSession('sess-1');
+      await waitFor(() => expect(screen.getByText('Prompt 1')).toBeTruthy());
+      await answerMc(true);
+      await waitFor(() => expect(screen.getByText('Prompt 2')).toBeTruthy());
+      await answerMc(true);
+      await waitFor(() => expect(screen.getByText('Prompt 3')).toBeTruthy());
+      const slotOf = (id: string) => {
+        const calls = spy.mock.calls.filter((c) => (c[0].exercise as { id?: string }).id === id);
+        return calls[calls.length - 1][0].slot;
+      };
+      expect(slotOf('sess-1:0')).toBe(0);
+      expect(slotOf('sess-1:2')).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
