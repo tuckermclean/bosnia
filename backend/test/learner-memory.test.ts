@@ -334,6 +334,20 @@ describe("B29 learner memory with a database", () => {
       const ar = rowsOf(await dbHandle.db.execute(sql`select 1 from answer_results where user_id = ${userId}`));
       expect(ar).toHaveLength(0);
     });
+
+    it("B29-AC-4: the route writes its own now as answered_at, not the column default", async () => {
+      const { token } = await register("m29k@example.com");
+      await dbHandle.db.execute(sql`alter table answer_results alter column answered_at set default '2000-01-01T00:00:00Z'`);
+      const at = new Date("2026-03-10T10:00:00.789Z");
+      vi.setSystemTime(at);
+      expect((await answer(token, "m29-e-match", true)).statusCode).toBe(200);
+      const ar = rowsOf(await dbHandle.db.execute(sql`select answered_at from answer_results`));
+      expect(ar).toHaveLength(1);
+      expect(ms(ar[0]!.answered_at)).toBe(at.getTime());
+      const rows = await memoryRows();
+      expect(rows).toHaveLength(2);
+      for (const r of rows) expect(ms(r.last_seen)).toBe(ms(ar[0]!.answered_at));
+    });
   });
 
   describe("per item", () => {
