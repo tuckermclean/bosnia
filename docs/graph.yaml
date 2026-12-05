@@ -464,6 +464,12 @@ nodes:
     track: now
     owns: ["app/__tests__/practice-session.test.tsx"]
     summary: "Once a skill is complete, the Learn tab shows a Practice button above the path that starts a review-only session in the session screen; with no completed skill there is no button."
+  - id: A24
+    name: app-fetch-stub
+    deps: [A01, A03]
+    track: now
+    owns: ["app/jest.setup.ts", "app/__tests__/fetch-stub.test.ts"]
+    summary: "A jest setupFiles entry in app/package.json loads app/jest.setup.ts, which makes the global fetch reject in every app test, with an error that names the URL, unless the test mocks fetch itself, so no app test reaches the network."
   - id: V01
     name: voice-package
     deps: []
