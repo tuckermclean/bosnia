@@ -351,6 +351,28 @@ describe("B32 candidates", () => {
   });
 });
 
+describe("B32 candidates: a seen sentence", () => {
+  it("B32-AC-1: a seen sentence, due or weak, is a candidate only when every word of it is seen; it still comes up in practice as a seen item", async () => {
+    const cx = await boot();
+    const due = await signUp(cx.app);
+    const weak = await signUp(cx.app);
+    for (const [u, steps] of [[due, once(6)], [weak, [[ago(0, 1), true]] as Step[]]] as [Learner, Step[]][]) {
+      await setProgress(cx, u.userId, S1, 1);
+      await setProgress(cx, u.userId, S2, 0);
+      // every word strong and not due except a4 (riba), which has no memory row; sentence one (kuća, riba) has a memory
+      // row: due in the first learner's case, weak and not due in the second's. Sentence two (konj) is seen and strong.
+      for (const n of [1, 2, 3, 5, 6]) await remember(cx, u.userId, a(n), strong(1));
+      await remember(cx, u.userId, sen(1), steps);
+      await remember(cx, u.userId, sen(2), strong(1));
+      // the only candidate is the unseen a4: sentence one is held back by its unseen word
+      expect(await reviewIdsWith(cx, u.token, "0.58"), u.userId).toEqual([a(4)]);
+      const { app } = await appWith(cx, { SESSION_LENGTH: "12", SESSION_REVIEW_SHARE: "0" });
+      const p = await create(app, u.token, { kind: "practice" });
+      expect(idsOf(p.exercises), u.userId).toContain(sen(1));
+    }
+  });
+});
+
 describe("B32 mixed in", () => {
   it("B32-AC-2: a session of skill two has three review exercises of skill one's first candidates, each with skillId one after itemIds, and nine of skill two with none; with one candidate one and eleven; with skill one not crowned none", async () => {
     const cx = await boot();
