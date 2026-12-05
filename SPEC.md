@@ -98,7 +98,10 @@ nothing is known red.
   cleans every reply before speech and the transcript, B20, V10 and A16 add on-screen English hints behind a
   Profile setting at A1 and A2, and B21 and A17 add tap to translate. Silence after a question is not a signal
   the model sees (issue #89). The prompt's tutor name, Ljiljan where the app says Ljilja, is left to issue #84's
-  follow-up.
+  follow-up. V08's live check, `repair_check.py`, cannot finish a run against Groq: Groq refuses urllib's default
+  User-Agent (a 403, `error code: 1010`) and a 429 ends the run with a traceback; V12 sends a User-Agent, retries
+  a 429 and flags a repair step after a turn that is not a signal and a reply in which the tutor calls itself Ana,
+  the learner's name.
 - The voice agent's default `GROQ_LLM_MODEL`, `llama-3.3-70b-versatile`, is no longer served by Groq (issue
   #77), so with the default settings the tutor fails at its first reply, and nothing checks the keys or models at
   start-up: `load_config()` runs only when a call is dispatched. V11 makes `openai/gpt-oss-120b` the default and

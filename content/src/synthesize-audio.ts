@@ -1,6 +1,10 @@
 /**
  * Stage 4: batch-synthesize bs-BA reference audio for every vocab item and
- * every listen_choose/speak targetPhrase, via Azure Neural TTS.
+ * every listen_choose/speak targetPhrase, and the Bosnian strings of the
+ * multiple_choice (prompt, and the choices unless translationDirection is
+ * "bs->en"), word_bank (choices and answer) and match_pairs (each pair's bs,
+ * never en) exercises, by exact text, via Azure Neural TTS. Those other
+ * exercises get no audioHash.
  *
  * Content-hashed: hash = sha256(text + "|" + voice). Writes mp3s to
  * audio-out/<hash>.mp3 and a manifest.json of { [hash]: { url, text, voice } },
@@ -195,6 +199,23 @@ export async function synthesizeAudio(envOverride?: SynthEnv): Promise<Synthesiz
         if (ex.audioHash !== hash) {
           ex.audioHash = hash;
           changed = true;
+        }
+      }
+    }
+
+    // The Bosnian strings of the other exercises: recorded by exact text, no audioHash stamped.
+    for (const lesson of skill.lessons) {
+      for (const ex of lesson.exercises) {
+        if (ex.type === "multiple_choice") {
+          await ensure(ex.prompt);
+          if (ex.translationDirection !== "bs->en") {
+            for (const c of ex.choices) await ensure(c);
+          }
+        } else if (ex.type === "word_bank") {
+          for (const c of ex.choices) await ensure(c);
+          await ensure(ex.answer);
+        } else if (ex.type === "match_pairs") {
+          for (const p of ex.pairs) await ensure(p.bs);
         }
       }
     }
