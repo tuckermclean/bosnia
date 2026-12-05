@@ -8,6 +8,8 @@ import { answerResults, exercises } from "../src/db/schema.js";
 import { loadLearningSettings } from "../src/learning-settings.js";
 import type { ItemState } from "../src/services/memory.js";
 import { fakeTranscriber, fakeMinter } from "./helpers.js";
+import jwt from "jsonwebtoken";
+import { signAccessToken } from "../src/services/auth.js";
 import { seedCourse, type RawCourse } from "../scripts/seed-course.js";
 
 const DAY = 86_400_000;
@@ -206,6 +208,12 @@ describe("B29 learner memory with a database", () => {
     vi.setSystemTime(new Date("2026-03-10T09:00:00Z"));
     dbHandle = await createTestDb();
     app = buildApp({ db: dbHandle.db, transcriber: fakeTranscriber(""), minter: fakeMinter() });
+    // A learner's client refreshes its access token; the fake clock jumps past the 15-minute TTL.
+    app.addHook("onRequest", async (request) => {
+      const m = /^Bearer (.+)$/.exec(request.headers.authorization ?? "");
+      const sub = m ? (jwt.decode(m[1]!) as { sub?: unknown } | null)?.sub : undefined;
+      if (typeof sub === "string") request.headers.authorization = `Bearer ${signAccessToken(sub)}`;
+    });
     await app.ready();
     await seedCourse(dbHandle.db, course());
     const res = await dbHandle.db.execute(sql`select payload from exercises where id = 'm29-e-match'`);
