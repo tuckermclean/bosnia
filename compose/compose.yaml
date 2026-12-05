@@ -57,9 +57,13 @@ services:
         EXPO_PUBLIC_API_BASE_URL: https://${DOMAIN}
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in compose/.env}
+      BEHIND_PROXY: ${BEHIND_PROXY:-off}
       BASIC_AUTH: ${BASIC_AUTH:-off}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
+    # The caddy:2 image's own command behind the BEHIND_PROXY switch: `on` serves
+    # DOMAIN over plain HTTP (see Caddyfile). exec keeps Caddy as the first process.
+    command: ["/bin/sh", "-c", "if [ \"$$BEHIND_PROXY\" = on ]; then DOMAIN=\"http://$$DOMAIN\"; export DOMAIN; fi; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

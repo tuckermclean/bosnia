@@ -112,6 +112,20 @@ production path.
   goes to the backend, which checks the token. `/health` stays open. Only
   someone with the credentials can get a token, and the app works with basic
   auth on. Set it on a public address.
+- **Behind a tunnel or proxy.** Set `BEHIND_PROXY=on` in `compose/.env` (the value is exactly `on` or `off`;
+  `off` is the default) when a tunnel or proxy that terminates TLS, such as a Cloudflare Tunnel, sits in front.
+  Caddy then serves `DOMAIN` over plain HTTP on port 80, with no certificate and no redirect (the redirect
+  would loop behind the tunnel). The web build still uses `https://<domain>`: the tunnel serves HTTPS to the
+  browser. Caddy trusts `CF-Connecting-IP` from peers in the private ranges, so the auth rate limit counts
+  each client apart behind Cloudflare. The host's port 80 then answers plain HTTP to anyone who reaches it
+  directly, so use the mode for a tunnel only. After changing the mode or the Caddyfile, recreate `web`
+  (`docker compose up -d --force-recreate web`); do not reload it with `caddy reload`.
+- **Throwaway test through a Cloudflare Quick Tunnel.** Run
+  `cloudflared tunnel --url http://localhost:80` and note the `https://<name>.trycloudflare.com` host it
+  prints. In `compose/.env` set `DOMAIN` to that host (without `https://`), `BEHIND_PROXY=on` and, since the
+  host is public, `BASIC_AUTH=on` with a user and hash. Run `docker compose up -d --build` in `compose/`, then
+  open `https://<host>/`. Tear down with `docker compose down -v` and stop `cloudflared`. A new quick tunnel
+  has a new host, so the next test needs `web` rebuilt.
 - **Lesson audio.** Once, on the host, with only Docker installed (needs
   `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in `compose/.env`). From the
   repository root (the values in `compose/.env` are written without quotes, as
