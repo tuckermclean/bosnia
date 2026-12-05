@@ -98,8 +98,11 @@ choices, tiles and cards have speakers and play nothing when pressed.
   a tile or a card (`speaker(...)`, `maybeSpeaker(...)` and the `Play <word>` role queries for those strings, and the
   `allSpeakers()` counts), and the expectations that such a press selects, moves or matches nothing, change: they
   find or press the item itself (`choice-<text>`, `bank-<key>`, `built-<key>`, `match-bs-<i>`) and expect A25's
-  behaviour, and a case's name changes with them. The prompt's and the feedback's speakers, the voice, the slots,
-  the answer after Check, nothing on open and the no-recording cases keep every other line. These are frozen lines
+  behaviour, and a case's name changes with them; and, in the answer-after-Check cases, the
+  `expect(mockPlay).not.toHaveBeenCalled()` after the choice or tile presses becomes
+  `mockPlay.mockClear(); mockPlaySources = [];` (the owner's answer of 2026-12-05 on issue #144). The prompt's and
+  the feedback's speakers, the voice, the slots, the answer after Check, nothing on open and the no-recording cases
+  keep every other line. These are frozen lines
   (A20's RED commit): the node's PR lists them and needs the owner's `Frozen lines approved at <head>`.
 - `nodes/A20-lesson-word-audio.md`: A20-AC-1's *Verify* becomes `superseded by A25-AC-1, A25-AC-2, A25-AC-3,
   A25-AC-4`.
