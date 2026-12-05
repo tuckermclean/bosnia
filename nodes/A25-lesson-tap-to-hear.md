@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A06, A20 | none | M |
+| now | A06, A20 | A26 | M |
 
 **Owns:** `app/__tests__/lesson-tap-to-hear.test.tsx`
 **Resolves:** #144

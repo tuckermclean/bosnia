@@ -476,6 +476,12 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-tap-to-hear.test.tsx"]
     summary: "In the multiple-choice, word-bank and match-pairs exercises, tapping a Bosnian choice, tile or card plays it in the lesson voice as well as doing what the tap does today, whatever Play audio automatically says, a new tap restarting the one player on the new string; the speakers beside choices, tiles and cards go, and a Bosnian multiple-choice prompt keeps its one speaker and plays when its text is tapped."
+  - id: A26
+    name: lesson-tap-to-hear-a11y
+    deps: [A06, A20, A25]
+    track: now
+    owns: ["app/__tests__/lesson-tap-to-hear-a11y.test.tsx"]
+    summary: "A Bosnian multiple-choice prompt with a recording is one button labelled Play <prompt> that holds its text, a choice, tile or card that still plays after Check or once matched no longer reports itself disabled, and A25's and A20's tests gain the cases that catch an English card that plays and a nothing-on-open check with no player source."
   - id: V01
     name: voice-package
     deps: []
