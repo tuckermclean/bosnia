@@ -610,6 +610,23 @@ describe("source ids", () => {
       expect(e!.sourceIds).toEqual(expectedSourceIds(e!));
     }
   });
+
+  it("B30-AC-5: a review word of s2 draws its choices from s2's own words, not from the current skill s1", async () => {
+    const s2En = new Set(S2_WORDS.map((w) => w.en));
+    let checked = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const plan = await assemble(input({ seed, reviewCandidates: items("w09", "w10", "w11", "w12") }));
+      for (const id of ["w09", "w10", "w11", "w12"]) {
+        for (const e of own(plan, id).filter((x) => x.kind === "word_meaning" || x.kind === "word_listen")) {
+          // s2 has three other words, so the context's own skill fills every distractor slot.
+          expect(e.payload.choices.length, `${e.kind} ${id} seed ${seed}`).toBe(4);
+          for (const c of e.payload.choices as string[]) expect(s2En.has(c), `${e.kind} ${id} seed ${seed}: ${c}`).toBe(true);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
 });
 
 describe("small pool", () => {
