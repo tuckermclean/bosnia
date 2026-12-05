@@ -41,6 +41,8 @@ The test fails on `main`: there is no Practice button.
 
 - `app/app/(tabs)/home.tsx` (A07): the button.
 - `app/src/api/sessions.ts`, `app/src/types/api.ts` (A03): the practice body.
+- `app/src/features/session/SessionRunnerScreen.tsx` (A22), `app/src/hooks/useSession.ts` (A03): a practice
+  session's "Try Again" starts a new practice session (Purpose), and a null `crownLevel` shows no crown line.
 - `app/__tests__/practice-session.test.tsx`: new.
 
 ## Gate
