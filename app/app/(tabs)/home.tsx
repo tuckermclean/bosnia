@@ -34,8 +34,8 @@ export default function HomeScreen() {
 
   function handleSelectSkill(skill: SkillSummary) {
     if (!skill.unlocked) return;
+    if (starting.current) return;
     if (useLessonModeStore.getState().lessonMode === 'sessions') {
-      if (starting.current) return;
       starting.current = true;
       setPending(true);
       setStartFailed(false);
