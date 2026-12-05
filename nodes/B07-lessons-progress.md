@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| done | B03, B04, B05 | A03, B10, B17 | M |
+| done | B03, B04, B05 | A03, B10, B17, B26, B29, B31 | M |
 
 **Owns:** `backend/src/services/progression.ts`, `backend/src/routes/courses.ts`, `backend/src/routes/progress.ts`, `backend/test/progress.test.ts`
 
@@ -60,8 +60,8 @@ none: imported
 - **B07-AC-10** — `computeStreak` resets to 1 after a gap of more than a day, adds one for the previous calendar day, and starts at 1 with no prior activity. *Verify:* `backend/test/progress.test.ts` ("resets to 1 after a gap of more than one day"), `backend/test/progress.test.ts` ("bumps by one for activity exactly one calendar day earlier"), `backend/test/progress.test.ts` ("starts at 1 when there is no prior activity").
 - **B07-AC-11** — For a new user, `GET /api/courses` returns the course with the first skill of the first unit unlocked and that unit's other skills locked. *Verify:* `backend/test/integration.test.ts` ("GET /api/courses serves the real seeded A1->B2 course with the first skill of the first unit unlocked").
 - **B07-AC-12** — `GET /api/lessons/:id` returns the lesson and its exercises with their payloads. *Verify:* `backend/test/integration.test.ts` ("GET /api/lessons/:id returns the first lesson with populated exercise payloads").
-- **B07-AC-13** — An unknown lesson id is answered 404 by `GET /api/lessons/:id` and by lesson-complete. *Verify:* unpinned.
-- **B07-AC-14** — A skill's crown level never exceeds 5. *Verify:* unpinned.
+- **B07-AC-13** — An unknown lesson id is answered 404 by `GET /api/lessons/:id` and by lesson-complete. *Verify:* `backend/test/answer-results.test.ts` ("pin B07-AC-13: an unknown lesson id is answered 404 by GET /api/lessons/:id and by lesson-complete"), pinned by B26.
+- **B07-AC-14** — A skill's crown level never exceeds 5. *Verify:* `backend/test/answer-results.test.ts` ("pin B07-AC-14: a skill's crown level never exceeds 5"), pinned by B26.
 
 ## Risks
 

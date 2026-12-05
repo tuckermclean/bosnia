@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A05, A06, A18, A19 | none | M |
+| now | A03, A05, A06, A18, A19 | A22, A25 | M |
 
 **Owns:** `app/__tests__/lesson-word-audio.test.tsx`
 **Resolves:** #98
@@ -94,7 +94,7 @@ of every key, as A18's test does, and uses fixture payloads whose `wordAudio` en
 
 ## Gate
 
-- **A20-AC-1** — In `MultipleChoice`, `WordBank` and `MatchPairs`, every Bosnian string whose `wordAudio` item has a playable entry has a speaker labelled `Play <text>` (the prompt and choices; each tile in the bank and the built sentence; each Bosnian card), no English card has one, and pressing a speaker plays that string's URL and changes no selection, tile, match or wrong-attempt count. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/lesson-word-audio.test.tsx)` (the multiple choice, word bank and match pairs cases).
+- **A20-AC-1** — In `MultipleChoice`, `WordBank` and `MatchPairs`, every Bosnian string whose `wordAudio` item has a playable entry has a speaker labelled `Play <text>` (the prompt and choices; each tile in the bank and the built sentence; each Bosnian card), no English card has one, and pressing a speaker plays that string's URL and changes no selection, tile, match or wrong-attempt count. *Verify:* superseded by A25-AC-1, A25-AC-2, A25-AC-3, A25-AC-4.
 - **A20-AC-2** — A string without an item or with only placeholder entries has no speaker, a payload without `wordAudio` renders without speakers or a player source, nothing plays when an exercise opens, and no case logs a `console.error`. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/lesson-word-audio.test.tsx)` (the no recording and nothing on open cases).
 - **A20-AC-3** — A string plays the Lesson voice's entry, else its first playable entry; with Alternate, the lesson's exercises with reference audio or `wordAudio` take the female and the male voice in turn, in lesson order. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/lesson-word-audio.test.tsx)` (the voice and slots cases).
 - **A20-AC-4** — With "Play audio automatically" on, Check in `MultipleChoice` and `WordBank` plays the correct answer's URL once, right or wrong, when it has a playable entry, and the word bank's feedback has a speaker for it; with the setting off, or no recording, Check plays nothing and the speakers still play. *Verify:* `(cd app && npx jest --maxWorkers=2 --runTestsByPath __tests__/lesson-word-audio.test.tsx)` (the answer after Check and word bank cases).

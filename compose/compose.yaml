@@ -1,5 +1,9 @@
 # Single-host stack: postgres, backend, voice-agent and web (Caddy + the web export).
 # Run from this folder: `docker compose up -d --build` (see README.md, "Single-host stack").
+# `backend` and `voice-agent` run the images the Release workflow publishes to GHCR
+# (`latest` by default). Pin one commit of main with IMAGE_TAG=sha-<7> in compose/.env.
+# To build both from this checkout instead, uncomment the COMPOSE_FILE line in
+# compose/.env: it adds compose.build.yaml.
 # Settings come from compose/.env (copy .env.example). Only `web` publishes ports.
 # `web` also mounts ../content/audio-out read-only at /audio, which Caddy serves at
 # /audio/ (the lesson audio the README's "Lesson audio" steps synthesize).
@@ -22,9 +26,7 @@ services:
     restart: unless-stopped
 
   backend:
-    build:
-      context: ..
-      dockerfile: backend/Dockerfile
+    image: ghcr.io/${IMAGE_OWNER:-tuckermclean}/ljiljan-backend:${IMAGE_TAG:-latest}
     env_file: .env
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-bosanski}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in compose/.env}@postgres:5432/${POSTGRES_DB:-bosanski}
@@ -43,9 +45,7 @@ services:
     restart: unless-stopped
 
   voice-agent:
-    build:
-      context: ../voice-agent
-      dockerfile: Dockerfile
+    image: ghcr.io/${IMAGE_OWNER:-tuckermclean}/ljiljan-voice-agent:${IMAGE_TAG:-latest}
     env_file: .env
     restart: unless-stopped
 
@@ -57,9 +57,13 @@ services:
         EXPO_PUBLIC_API_BASE_URL: https://${DOMAIN}
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in compose/.env}
+      BEHIND_PROXY: ${BEHIND_PROXY:-off}
       BASIC_AUTH: ${BASIC_AUTH:-off}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
+    # The caddy:2 image's own command behind the BEHIND_PROXY switch: `on` serves
+    # DOMAIN over plain HTTP (see Caddyfile). exec keeps Caddy as the first process.
+    command: ["/bin/sh", "-c", "if [ \"$$BEHIND_PROXY\" = on ]; then DOMAIN=\"http://$$DOMAIN\"; export DOMAIN; fi; exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

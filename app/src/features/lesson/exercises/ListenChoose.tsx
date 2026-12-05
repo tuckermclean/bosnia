@@ -1,27 +1,43 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
-import { isPlayableAudioUrl } from '@/utils/audio';
+import { chooseAudioUrl } from '@/utils/voices';
+import { useLessonVoice, useLessonVoiceLoaded } from '@/state/lessonVoiceStore';
+import { useAutoplay } from '@/state/autoplayStore';
+import { startAutoplay } from '@/utils/autoplay';
 import type { ExerciseComponentProps } from './types';
 
 /**
  * `listen_choose`: learner plays the Bosnian reference audio
- * (`exercise.payload.audioUrl`) and picks what they heard from
+ * (`exercise.payload.audio`, else `audioUrl`) and picks what they heard from
  * `exercise.payload.choices`. Correct answer is `exercise.payload.answer`.
  *
  * Reference audio may be a `PLACEHOLDER://…` sentinel when the content
  * pipeline ran without an Azure TTS key — the listen button is disabled
  * rather than attempting (and failing) to play it.
  */
-export function ListenChoose({ exercise, onComplete }: ExerciseComponentProps) {
+export function ListenChoose({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
-  const canPlay = isPlayableAudioUrl(payload.audioUrl);
-  const player = useAudioPlayer(canPlay ? payload.audioUrl : null);
+  const voice = useLessonVoice();
+  const voiceLoaded = useLessonVoiceLoaded();
+  const { autoplay, loaded: autoplayLoaded } = useAutoplay();
+  const chosenUrl = chooseAudioUrl(payload, voice, slot);
+  const canPlay = chosenUrl !== null;
+  const player = useAudioPlayer(chosenUrl);
   const status = useAudioPlayerStatus(player);
   const [selected, setSelected] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
+  const autoplayed = useRef(false);
+
+  // Play once when the exercise opens, after the settings are read and the player is loaded.
+  useEffect(() => {
+    if (autoplayed.current) return;
+    if (!canPlay || !voiceLoaded || !autoplayLoaded || autoplay !== 'on' || !status.isLoaded) return;
+    autoplayed.current = true;
+    startAutoplay(player);
+  }, [canPlay, voiceLoaded, autoplayLoaded, autoplay, status.isLoaded, player]);
 
   const choices = useMemo(() => payload.choices ?? [], [payload.choices]);
   const isCorrect = checked && selected === payload.answer;
@@ -40,6 +56,7 @@ export function ListenChoose({ exercise, onComplete }: ExerciseComponentProps) {
   function handleCheck() {
     if (!selected) return;
     setChecked(true);
+    if (canPlay && autoplay === 'on') startAutoplay(player, { fromStart: true, checkActivation: false });
   }
 
   function handleContinue() {

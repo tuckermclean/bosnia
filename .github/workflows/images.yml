@@ -5,6 +5,10 @@ name: Images
 # of only in release.yml after the merge. ci.yml builds no image, and
 # release.yml builds them only on a push to main or a `v*` tag.
 #
+# Both images are built for linux/amd64 and linux/arm64, as release.yml
+# publishes them: a multi-platform build fails as a whole, so a broken arm64
+# build would stop all publishing from main and must fail on the PR instead.
+#
 # This workflow NEVER pushes: no registry login, no metadata/tags, no secrets,
 # `push: false`. A push to main still builds each image once, in release.yml.
 #
@@ -33,6 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: docker/setup-qemu-action@v3
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build
@@ -44,6 +50,7 @@ jobs:
           context: .
           file: backend/Dockerfile
           push: false
+          platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
 
@@ -52,6 +59,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
 
       - uses: docker/setup-buildx-action@v3
 
@@ -62,6 +71,7 @@ jobs:
           context: voice-agent
           file: voice-agent/Dockerfile
           push: false
+          platforms: linux/amd64,linux/arm64
           cache-from: type=gha,scope=voice-agent
           cache-to: type=gha,mode=max,scope=voice-agent
 
@@ -80,13 +90,52 @@ jobs:
           set_var POSTGRES_PASSWORD "$(openssl rand -hex 24)"
           set_var JWT_ACCESS_SECRET "$(openssl rand -hex 32)"
           set_var JWT_REFRESH_SECRET "$(openssl rand -hex 32)"
+          # Build the backend from this checkout, never a published image.
+          echo 'COMPOSE_FILE=compose.yaml:compose.build.yaml' >> .env
 
       - name: Write a sample lesson audio file
         run: printf 'ID3-D09-sample' > content/audio-out/ci-sample.mp3
 
+      - name: Check the image and build modes
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          # With the override (COMPOSE_FILE from .env): both services build.
+          docker compose config --format json > /tmp/cfg-build.json
+          for svc in backend voice-agent; do
+            jq -e --arg s "$svc" '.services[$s].build != null' /tmp/cfg-build.json >/dev/null \
+              || fail "$svc has no build with the override, found: $(jq -c --arg s "$svc" '.services[$s]' /tmp/cfg-build.json)"
+          done
+          # Default (COMPOSE_FILE=compose.yaml): published images, no build.
+          COMPOSE_FILE=compose.yaml docker compose config --format json > /tmp/cfg-default.json
+          for svc in backend voice-agent; do
+            img=$(jq -r --arg s "$svc" '.services[$s].image // "none"' /tmp/cfg-default.json)
+            [ "$img" = "ghcr.io/tuckermclean/ljiljan-$svc:latest" ] \
+              || fail "$svc image is '$img' by default, want ghcr.io/tuckermclean/ljiljan-$svc:latest"
+            jq -e --arg s "$svc" '.services[$s].build == null' /tmp/cfg-default.json >/dev/null \
+              || fail "$svc has a build by default, found: $(jq -c --arg s "$svc" '.services[$s].build' /tmp/cfg-default.json)"
+          done
+
       - name: Build and boot postgres, backend and web
         working-directory: compose
-        run: docker compose up -d --build --wait postgres backend web
+        shell: bash
+        run: docker compose up -d --build --wait postgres backend web 2>&1 | tee /tmp/up.log
+
+      - name: Check the backend image was built here
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          img=ghcr.io/tuckermclean/ljiljan-backend:latest
+          grep -E "^[^A-Za-z0-9]*Image ${img} +Built *$" /tmp/up.log >/dev/null \
+            || fail "no 'Image $img Built' line in the boot output, found: $(grep -F "$img" /tmp/up.log | tr '\n' '|')"
+          pulls=$(grep 'ljiljan-' /tmp/up.log | grep -E 'Pulling|Pulled' || true)
+          [ -z "$pulls" ] || fail "the boot pulled a ljiljan- image: $pulls"
+          cid=$(docker compose ps -q backend)
+          [ -n "$cid" ] || fail "no running backend container"
+          running=$(docker inspect --format '{{.Image}}' "$cid")
+          local_id=$(docker image inspect --format '{{.Id}}' "$img")
+          [ "$running" = "$local_id" ] \
+            || fail "backend container runs image $running, not the local $img ($local_id)"
 
       - name: Check through Caddy
         run: |
@@ -202,6 +251,124 @@ jobs:
           got=$(req /tmp/refresh.json -u "ci:$pw" -H 'Content-Type: application/json' -d "{\"refreshToken\":\"$refresh\"}" "$base/api/auth/refresh")
           expect "/api/auth/refresh with credentials" "$got" 200 any
           jq -e '.accessToken and .refreshToken' /tmp/refresh.json >/dev/null || fail "/api/auth/refresh with credentials returned no token pair"
+
+      - name: Check the default mode ignores CF-Connecting-IP
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          # The basic auth check left web recreated with basic auth on: recreate it
+          # in the default mode (BEHIND_PROXY off, basic auth off).
+          BEHIND_PROXY=off BASIC_AUTH=off docker compose up -d --no-deps --force-recreate web
+          ok=
+          for i in $(seq 1 60); do
+            code=$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/ || true)
+            if [ "$code" = 200 ]; then ok=1; break; fi
+            sleep 2
+          done
+          [ -n "$ok" ] || fail "/ over HTTPS in the default mode never answered 200 (last: $code)"
+          # Different CF-Connecting-IP each time: Caddy ignores it, so all count as one client.
+          seen=
+          limited=
+          for i in $(seq 1 11); do
+            hdr="CF-Connecting-IP: 198.51.100.$((100 + i))"
+            code=$(curl -ks -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "$hdr" -d '{"refreshToken":"unknown"}' https://localhost/api/auth/refresh)
+            seen="$seen $code"
+            if [ "$code" = 429 ]; then limited=1; break; fi
+          done
+          [ -n "$limited" ] || fail "/api/auth/refresh with a different CF-Connecting-IP each time was never answered 429 in 11 requests (statuses:$seen, last header: $hdr), want one 429"
+
+      - name: Check proxy mode
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          BEHIND_PROXY=on BASIC_AUTH=off docker compose up -d --no-deps --force-recreate web
+          ok=
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/health || true)
+            if [ "$code" = 200 ]; then ok=1; break; fi
+            sleep 2
+          done
+          [ -n "$ok" ] || fail "http://localhost/health in proxy mode never answered 200 (last: $code)"
+          code=$(curl -s -o /tmp/health.json -D /tmp/hdr -w '%{http_code}' http://localhost/health)
+          loc=$(tr -d '\r' < /tmp/hdr | grep -i '^location:' | head -n1 || true)
+          [ "$code" = 200 ] || fail "http://localhost/health answered $code (Location: ${loc:--}), want 200"
+          [ -z "$loc" ] || fail "http://localhost/health answered $code with Location: $loc, want no redirect"
+          [ "$(cat /tmp/health.json)" = '{"ok":true}' ] || fail "http://localhost/health body is not {\"ok\":true}, status $code"
+          docker compose cp web:/srv/index.html /tmp/index-proxy.html
+          for path in / /sign-in; do
+            code=$(curl -s -o /tmp/body.html -D /tmp/hdr -w '%{http_code}' "http://localhost$path")
+            loc=$(tr -d '\r' < /tmp/hdr | grep -i '^location:' | head -n1 || true)
+            [ "$code" = 200 ] || fail "http://localhost$path answered $code (Location: ${loc:--}), want 200"
+            cmp /tmp/body.html /tmp/index-proxy.html || fail "http://localhost$path is not the export's index.html (status $code)"
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/courses)
+          [ "$code" = 401 ] || fail "http://localhost/api/courses without a token answered $code, want 401"
+          code=$(curl -s -o /tmp/sample.mp3 -D /tmp/hdr -w '%{http_code}' http://localhost/audio/ci-sample.mp3)
+          ctype=$(tr -d '\r' < /tmp/hdr | grep -i '^content-type:' | head -n1 | cut -d' ' -f2- || true)
+          [ "$code" = 200 ] || fail "http://localhost/audio/ci-sample.mp3 answered $code (Content-Type: ${ctype:--}), want 200"
+          case "$(echo "$ctype" | tr 'A-Z' 'a-z')" in
+            audio/mpeg|audio/mpeg\;*) ;;
+            *) fail "http://localhost/audio/ci-sample.mp3 answered $code with Content-Type: ${ctype:--}, want audio/mpeg" ;;
+          esac
+          # No certificate is served: a TLS request to port 443 gets no answer.
+          if out=$(curl -ks --max-time 10 -o /dev/null -w '%{http_code}' https://localhost/health); then
+            fail "https://localhost/health in proxy mode got an answer (status $out), want none: a certificate is served"
+          fi
+
+      - name: Check two tunnel clients are counted apart
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          creds="{\"email\":\"ci-$(openssl rand -hex 8)@example.com\",\"password\":\"$(openssl rand -hex 12)\"}"
+          login() { # login <CF-Connecting-IP>: prints the status
+            curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "CF-Connecting-IP: $1" -d "$creds" http://localhost/api/auth/login
+          }
+          for i in $(seq 1 10); do
+            code=$(login 198.51.100.1)
+            [ "$code" = 401 ] || fail "/api/auth/login number $i with CF-Connecting-IP: 198.51.100.1 answered $code, want 401"
+          done
+          code=$(login 198.51.100.1)
+          [ "$code" = 429 ] || fail "/api/auth/login number 11 with CF-Connecting-IP: 198.51.100.1 answered $code, want 429"
+          code=$(login 198.51.100.2)
+          [ "$code" = 401 ] || fail "/api/auth/login with CF-Connecting-IP: 198.51.100.2 after the 11th from 198.51.100.1 answered $code, want 401"
+
+      - name: Check proxy mode with basic auth
+        working-directory: compose
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          pw=$(openssl rand -hex 12)
+          hash=$(docker run --rm caddy:2 caddy hash-password --plaintext "$pw")
+          BEHIND_PROXY=on BASIC_AUTH=on BASIC_AUTH_USER=ci BASIC_AUTH_HASH="$hash" \
+            docker compose up -d --no-deps --force-recreate web
+          ok=
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/ || true)
+            if [ "$code" = 401 ]; then ok=1; break; fi
+            sleep 2
+          done
+          [ -n "$ok" ] || fail "http://localhost/ in proxy mode without credentials never answered 401 (last: $code)"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -u "ci:$pw" http://localhost/)
+          [ "$code" = 200 ] || fail "http://localhost/ in proxy mode with credentials answered $code, want 200"
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/health)
+          [ "$code" = 200 ] || fail "http://localhost/health in proxy mode without credentials answered $code, want 200"
+          # Its own CF-Connecting-IP, so no count of an earlier check applies.
+          ip='CF-Connecting-IP: 198.51.100.3'
+          creds="{\"email\":\"ci-$(openssl rand -hex 8)@example.com\",\"password\":\"$(openssl rand -hex 12)\"}"
+          code=$(curl -s -o /tmp/reg.json -w '%{http_code}' -u "ci:$pw" -H "$ip" -H 'Content-Type: application/json' -d "$creds" http://localhost/api/auth/register)
+          [ "$code" = 200 ] || fail "/api/auth/register in proxy mode with credentials answered $code (header $ip), want 200"
+          code=$(curl -s -o /tmp/login.json -w '%{http_code}' -u "ci:$pw" -H "$ip" -H 'Content-Type: application/json' -d "$creds" http://localhost/api/auth/login)
+          [ "$code" = 200 ] || fail "/api/auth/login in proxy mode with credentials answered $code (header $ip), want 200"
+          jq -e '.accessToken and .refreshToken' /tmp/login.json >/dev/null || fail "/api/auth/login in proxy mode with credentials returned no token pair (status $code)"
+          access=$(jq -r .accessToken /tmp/login.json)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $access" http://localhost/api/courses)
+          [ "$code" = 200 ] || fail "/api/courses in proxy mode with only a Bearer token answered $code, want 200"
+          code=$(curl -s -o /dev/null -D /tmp/hdr -w '%{http_code}' -X POST -H "Authorization: Bearer $access" -H "$ip" -H 'Content-Type: application/json' -d "$creds" http://localhost/api/auth/login)
+          www=$(tr -d '\r' < /tmp/hdr | grep -i '^www-authenticate:' | head -n1 || true)
+          [ "$code" = 401 ] || fail "/api/auth/login in proxy mode with only a Bearer token answered $code (WWW-Authenticate: ${www:--}), want 401"
+          case "$www" in
+            *[Bb]asic*) ;;
+            *) fail "/api/auth/login in proxy mode with only a Bearer token answered $code with WWW-Authenticate: ${www:--}, want Basic" ;;
+          esac
 
       - name: Compose logs
         if: failure()

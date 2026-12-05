@@ -52,6 +52,7 @@
   },
   "private": true,
   "jest": {
+    "setupFiles": ["<rootDir>/jest.setup.ts"],
     "preset": "jest-expo",
     "resolver": "react-native-worklets/jest/resolver.js",
     "testTimeout": 30000,

@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "tsx scripts/seed-course.ts",
+    "backfill-memory": "tsx scripts/backfill-memory.ts",
     "smoke:groq": "tsx scripts/smoke-groq.ts"
   },
   "dependencies": {

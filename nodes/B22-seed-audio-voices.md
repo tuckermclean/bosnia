@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B06, B18, B03 | B23 | S |
+| now | B06, B18, B03 | B23, B27 | S |
 
 **Owns:** `backend/test/seed-audio-voices.test.ts`
 **Resolves:** #84

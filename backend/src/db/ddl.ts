@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS exercises (
   review_status text NOT NULL DEFAULT 'unreviewed'
 );
 
+CREATE TABLE IF NOT EXISTS pool_items (
+  id text PRIMARY KEY,
+  skill_id text REFERENCES skills(id),
+  kind text NOT NULL,
+  order_index integer NOT NULL,
+  bs text NOT NULL,
+  en text NOT NULL,
+  words jsonb NOT NULL DEFAULT '[]',
+  audio jsonb NOT NULL DEFAULT '[]',
+  review_status text NOT NULL DEFAULT 'unreviewed'
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id text PRIMARY KEY,
   email text NOT NULL UNIQUE,
@@ -87,6 +99,46 @@ CREATE TABLE IF NOT EXISTS lesson_attempts (
   correct_count integer NOT NULL,
   total integer NOT NULL,
   completed_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS answer_results (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id),
+  exercise_id text NOT NULL,
+  session_id text,
+  item_ids jsonb NOT NULL,
+  item_correct jsonb,
+  correct boolean NOT NULL,
+  answer jsonb,
+  answered_at timestamptz DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS answer_results_session_exercise_idx
+  ON answer_results (session_id, exercise_id) WHERE session_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS learning_sessions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id),
+  skill_id text REFERENCES skills(id),
+  kind text NOT NULL,
+  seed bigint NOT NULL,
+  plan jsonb NOT NULL,
+  result jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  completed_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS learning_sessions_user_id_idx ON learning_sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS learner_items (
+  user_id text NOT NULL REFERENCES users(id),
+  item_id text NOT NULL,
+  strength integer NOT NULL,
+  last_seen timestamptz NOT NULL,
+  next_due timestamptz NOT NULL,
+  last_promoted text,
+  recent text NOT NULL,
+  PRIMARY KEY (user_id, item_id)
 );
 
 CREATE TABLE IF NOT EXISTS pronunciation_attempts (

@@ -5,7 +5,7 @@ Pipeline (full-duplex, tuned for a ~0.6-1s reply feel):
     Silero VAD (endpointing + barge-in)
       -> STT, chunked on VAD boundaries (default: Groq whisper-large-v3-turbo,
          language="bs" -- see build_stt() for the swap seam)
-      -> fast multilingual LLM (default: Groq llama-3.3-70b-versatile --
+      -> fast multilingual LLM (default: Groq openai/gpt-oss-120b --
          deliberately NOT required to be Claude; see build_llm())
       -> Azure Neural TTS bs-BA, streamed sentence-by-sentence (Vesna/Goran --
          the authentic native Bosnian voice; see build_tts())
@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sys
 from collections.abc import AsyncGenerator, AsyncIterable
 from typing import Any
 
@@ -56,6 +57,7 @@ from livekit.agents.voice.io import TextOutput
 from livekit.plugins import silero
 
 from config import VoiceAgentConfig, load_config
+from model_check import fetch_model_ids, run_startup_check
 from prompts import build_system_prompt
 from session_options import HINT_TOPIC, hint_messages, read_hints
 from speech_text import ReplyCleaner
@@ -319,4 +321,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 if __name__ == "__main__":
+    code = run_startup_check(sys.argv, fetch_model_ids)
+    if code != 0:
+        sys.exit(code)
     cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, prewarm_fnc=prewarm))

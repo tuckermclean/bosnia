@@ -1,14 +1,16 @@
 """Eval for the tutor's repair ladder (V08): plays a scripted exchange against a
 live chat model and flags replies that re-ask, duplicate, use parentheses or
-misuse the `[[en: ...]]` hint.
+misuse the `[[en: ...]]` hint, climb the ladder after a fine answer, or take the
+learner's name as their own.
 
 Run it (owner's post-merge check, OD7; needs GROQ_API_KEY in the environment):
 
     python repair_check.py [--level A1] [--runs 5] [--model M] [--hints]
 
-The model is --model, else GROQ_LLM_MODEL, else V03's default. Issue #77 may
-require --model. Exit code: 0 when every exchange is clean, 1 when any has a
-problem, 2 when GROQ_API_KEY is missing.
+The model is --model, else GROQ_LLM_MODEL, else V03's default. Exit code: 0 when every exchange is
+clean, 1 when any has a problem, 2 when GROQ_API_KEY is missing. A request answered
+429 is retried (up to three times, after the retry-after wait or 1, 2, 4 s); a request
+that still fails is reported as an error on that exchange, which ends that run.
 
 Standard library only; importing it reads no environment variable.
 """
@@ -17,18 +19,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 
+import config
 from prompts import build_system_prompt
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"  # V03's default GROQ_LLM_MODEL
+DEFAULT_MODEL = config.DEFAULT_GROQ_LLM_MODEL  # V03's default GROQ_LLM_MODEL
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 _HINT_RE = re.compile(r"\[\[en:.*?\]\]", re.DOTALL)
 _SENTENCE_RE = re.compile(r"[^.!?]+[.!?]*")
+_NAME_RE = re.compile(r"\b(ja sam ana|ja se zovem ana|zovem se ana)\b")
+_ILI_RE = re.compile(r"\bili\b")
+
 
 FIRST_QUESTION = "Kako se zoveš?"
 # (learner turn, is it a signal of not understanding or an English request)
@@ -38,6 +47,10 @@ SCRIPT = (
     ("Try that in English.", True),
     ("Ja se zovem Ana.", False),
 )
+
+
+class GroqError(Exception):
+    """A Groq request that failed for good (HTTP error or network error)."""
 
 
 def _norm(text: str) -> str:
@@ -83,6 +96,17 @@ def check_reply(previous: str, reply: str, signal: bool, hints: bool) -> list[st
         problems.append("has an [[en: hint after a turn that is not a signal")
     if n_hints > 1:
         problems.append("has more than one [[en: hint")
+
+    if not signal:
+        no_hint = _HINT_RE.sub("", reply)
+        if (
+            "…" in no_hint
+            or "..." in no_hint
+            or any(q and _ILI_RE.search(n) for n, q in _sentences(reply))
+        ):
+            problems.append("climbs the repair ladder after a turn that is not a signal")
+    if _NAME_RE.search(_norm(reply)):
+        problems.append("uses the learner's name as the tutor's own")
     return problems
 
 
@@ -97,7 +121,13 @@ def run_check(complete, level: str, runs: int, hints: bool = False) -> list[dict
         previous = FIRST_QUESTION
         for learner, signal in SCRIPT:
             messages.append({"role": "user", "content": learner})
-            reply = complete(list(messages))
+            try:
+                reply = complete(list(messages))
+            except GroqError as exc:
+                exchanges.append(
+                    {"learner": learner, "reply": "", "problems": [f"error: {exc}"]}
+                )
+                break
             messages.append({"role": "assistant", "content": reply})
             exchanges.append(
                 {
@@ -110,20 +140,45 @@ def run_check(complete, level: str, runs: int, hints: bool = False) -> list[dict
     return exchanges
 
 
-def _groq_complete(model: str, api_key: str):
+def _groq_complete(model: str, api_key: str, sleep=time.sleep):
     def complete(messages: list[dict]) -> str:
         body = json.dumps({"model": model, "messages": messages}).encode("utf-8")
-        req = urllib.request.Request(
-            GROQ_URL,
-            data=body,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            data = json.load(resp)
-        return data["choices"][0]["message"]["content"]
+        retries = 0
+        while True:
+            req = urllib.request.Request(
+                GROQ_URL,
+                data=body,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "ljiljan-repair-check",
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.load(resp)
+                return data["choices"][0]["message"]["content"]
+            except urllib.error.HTTPError as exc:
+                if exc.code == 429 and retries < 3:
+                    try:
+                        wait = float(exc.headers.get("retry-after"))
+                    except (TypeError, ValueError):
+                        wait = -1
+                    if not math.isfinite(wait) or wait < 0:
+                        wait = 2**retries
+                    elif wait == int(wait):
+                        wait = int(wait)
+                    wait = min(wait, 60)
+                    retries += 1
+                    sleep(wait)
+                    continue
+                try:
+                    text = exc.read().decode("utf-8", "replace")[:200]
+                except OSError:
+                    text = ""
+                raise GroqError(f"HTTP {exc.code}: {text}") from None
+            except OSError as exc:  # URLError, socket timeout
+                raise GroqError(f"network error: {exc}") from None
 
     return complete
 

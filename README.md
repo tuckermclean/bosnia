@@ -74,17 +74,32 @@ production path.
   with ports 80 and 443 open (Caddy gets a certificate for it; browsers allow
   the microphone only on a secure origin), or `localhost` with Caddy's local
   certificate.
+- **Images.** The backend and voice agent run the images `Release` publishes
+  to GHCR (`ghcr.io/tuckermclean/ljiljan-backend` and `ljiljan-voice-agent`),
+  tagged `latest` by default, so only `web` builds on the host. `latest` is the
+  newest image from `main`, not your checkout's commit: pin one commit with
+  `IMAGE_TAG=sha-<7>` in `compose/.env` (the first 7 hex digits of a commit of
+  `main` that `Release` has published); from the repository root,
+  `echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> compose/.env` writes
+  the checked-out commit's tag. A checkout that is not on `main`, or not
+  yet published, needs the local build: uncomment
+  `COMPOSE_FILE=compose.yaml:compose.build.yaml` in `compose/.env`, after which
+  `docker compose up -d --build` builds both from the checkout under the same `ghcr.io/...:latest` names, so
+  after turning the override off run `docker compose pull` to go back to the
+  published images. A fork sets
+  `IMAGE_OWNER`. The published images are built for linux/amd64 and linux/arm64.
 - **Configure.** `cp compose/.env.example compose/.env`, then fill it in: the
   Postgres password, the two JWT secrets (`openssl rand -hex 32`; the backend
   refuses the placeholders), `DOMAIN`, and the provider and LiveKit keys you
   want. `compose/.env` is ignored by git.
-- **Start.** In `compose/`: `docker compose up -d --build`. The first build of
-  the web image takes a few minutes. The backend creates its schema on boot and
+- **Start.** In `compose/`: `docker compose up -d --build`. It pulls the backend
+  and voice-agent images and builds only `web`, unless the local build is on.
+  The first build of the web image takes a few minutes. The backend creates its schema on boot and
   seeds the course when the database is empty (`AUTO_SEED=true`).
 - **Check.** `curl https://<domain>/health` answers `{"ok":true}` (add `-k`
   for `localhost`).
 - **Reseed.** `docker compose run --rm backend node backend/dist/scripts/seed-course.js`.
-- **Update.** `git pull`, then `docker compose up -d --build`. The public
+- **Update.** `git pull`, `docker compose pull`, then `docker compose up -d --build`. The public
   origin is baked into the web image, so a new `DOMAIN` needs the `web` image
   rebuilt (`docker compose build web`).
 - **Basic auth.** Set `BASIC_AUTH=on` (the value is exactly `on` or `off`), `BASIC_AUTH_USER` and `BASIC_AUTH_HASH`
@@ -97,6 +112,20 @@ production path.
   goes to the backend, which checks the token. `/health` stays open. Only
   someone with the credentials can get a token, and the app works with basic
   auth on. Set it on a public address.
+- **Behind a tunnel or proxy.** Set `BEHIND_PROXY=on` in `compose/.env` (the value is exactly `on` or `off`;
+  `off` is the default) when a tunnel or proxy that terminates TLS, such as a Cloudflare Tunnel, sits in front.
+  Caddy then serves `DOMAIN` over plain HTTP on port 80, with no certificate and no redirect (the redirect
+  would loop behind the tunnel). The web build still uses `https://<domain>`: the tunnel serves HTTPS to the
+  browser. Caddy trusts `CF-Connecting-IP` from peers in the private ranges, so the auth rate limit counts
+  each client apart behind Cloudflare. The host's port 80 then answers plain HTTP to anyone who reaches it
+  directly, so use the mode for a tunnel only. After changing the mode or the Caddyfile, recreate `web`
+  (`docker compose up -d --force-recreate web`); do not reload it with `caddy reload`.
+- **Throwaway test through a Cloudflare Quick Tunnel.** Run
+  `cloudflared tunnel --url http://localhost:80` and note the `https://<name>.trycloudflare.com` host it
+  prints. In `compose/.env` set `DOMAIN` to that host (without `https://`), `BEHIND_PROXY=on` and, since the
+  host is public, `BASIC_AUTH=on` with a user and hash. Run `docker compose up -d --build` in `compose/`, then
+  open `https://<host>/`. Tear down with `docker compose down -v` and stop `cloudflared`. A new quick tunnel
+  has a new host, so the next test needs `web` rebuilt.
 - **Lesson audio.** Once, on the host, with only Docker installed (needs
   `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` in `compose/.env`). From the
   repository root (the values in `compose/.env` are written without quotes, as
@@ -122,7 +151,8 @@ production path.
   voice means a new file for every text. It chooses the lesson audio's voices
   only; the tutor keeps `AZURE_TTS_VOICE`. Then, in `compose/`,
   `docker compose up -d --build backend` (the backend image holds the
-  manifest), and the reseed command above, which upserts each exercise's
+  manifest; the published image holds the one committed on `main`, so this step
+  needs the local build on, or the updated manifest committed and published), and the reseed command above, which upserts each exercise's
   `audioUrl` (built from `AUDIO_BASE_URL`, `https://<domain>/audio` unless
   `compose/.env` sets another). The `.mp3` files are ignored by git and never
   committed; the changed manifest is yours to commit or keep, and a later

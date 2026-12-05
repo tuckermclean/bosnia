@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A11, R02, D06 | B19, B25, C09, D08, D09, D10, V11 | M |
+| now | A11, R02, D06 | B19, B25, C09, D08, D09, D10, D11, D13, V11, V13 | M |
 
 **Owns:** `compose/`, `backend/test/compose-stack.test.ts`
 **Resolves:** #55
@@ -121,7 +121,7 @@ The test fails on `main` today, where `compose/` does not exist.
 ## Gate
 
 - **D07-AC-1** — `compose/compose.yaml` defines exactly the services `postgres`, `backend`, `voice-agent` and `web`, and only `web` publishes ports, 80 and 443. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the services and ports cases).
-- **D07-AC-2** — `postgres` runs `postgres:16` on a named volume; `backend` builds from `backend/Dockerfile` with the repository root as its context, with a `DATABASE_URL` on the host `postgres` and `AUTO_SEED` `"true"`; `voice-agent` builds from `voice-agent/Dockerfile` in `voice-agent/`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the postgres, backend and voice-agent cases).
+- **D07-AC-2** — `postgres` runs `postgres:16` on a named volume; `backend` builds from `backend/Dockerfile` with the repository root as its context, with a `DATABASE_URL` on the host `postgres` and `AUTO_SEED` `"true"`; `voice-agent` builds from `voice-agent/Dockerfile` in `voice-agent/`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the postgres, backend and voice-agent cases; since D11 the two build cases, backend and voice-agent, read the build from `compose/compose.build.yaml`).
 - **D07-AC-3** — `web` builds from `compose/web.Dockerfile` with `app/` as its context and `EXPO_PUBLIC_API_BASE_URL` set to `https://${DOMAIN}`; the Dockerfile's first stage runs the web export and its last stage is a `caddy` image that holds only the export, with no `npm` or `node` step. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the web and web image cases).
 - **D07-AC-4** — The Caddyfile serves the `DOMAIN` site, proxies `/api/*` and `/health` to `backend:3000`, and falls back to `/index.html` for any other path; basic auth over every path but `/health` is on only when `BASIC_AUTH` is `on`. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the Caddy case), and the `compose-stack` job's basic-auth checks (D07-AC-7).
 - **D07-AC-5** — `compose/.env.example` names every variable the compose file and the Caddyfile read, its JWT secrets are `REPLACE_WITH` placeholders, and it holds no other secret value; a filled-in `compose/.env` is ignored by git. *Verify:* `npm test -w @bosanski/backend -- --maxWorkers=2 test/compose-stack.test.ts` (the settings case), and `git check-ignore -q compose/.env` exits 0.

@@ -5,13 +5,14 @@ import type { AppDeps } from "../deps.js";
 import { courses, units, skills, lessons, exercises, userSkillProgress } from "../db/schema.js";
 import { HttpError, requireAuth, userIdOf } from "../http.js";
 import { isSkillUnlocked } from "../services/progression.js";
+import type { LearningSettings } from "../learning-settings.js";
 
 /**
  * `GET /api/courses` — the full content tree (units -> skills -> lesson metadata),
  * overlaid with the calling user's per-skill progress. `GET /api/lessons/:id` —
  * a single lesson with its full exercise payloads, for the lesson runner.
  */
-export function courseRoutes(app: FastifyInstance, deps: AppDeps): void {
+export function courseRoutes(app: FastifyInstance, deps: AppDeps, settings: LearningSettings): void {
   const { db } = deps;
 
   app.get("/api/courses", { preHandler: requireAuth }, async (request) => {
@@ -74,7 +75,7 @@ export function courseRoutes(app: FastifyInstance, deps: AppDeps): void {
       return { id: course.id, language: course.language, title: course.title, units: courseUnits };
     });
 
-    return { courses: courseList };
+    return { courses: courseList, lessonMode: settings.lessonMode };
   });
 
   app.get("/api/lessons/:id", { preHandler: requireAuth }, async (request) => {

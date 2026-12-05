@@ -3,6 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import type { ExerciseComponentProps } from './types';
+import { WordSpeaker } from '../WordSpeaker';
+import { useWordAudio } from '../useWordAudio';
+
 
 interface Tile {
   key: string;
@@ -19,8 +22,9 @@ function makeTiles(words: string[]): Tile[] {
  * the available tiles are `exercise.payload.choices` (already shuffled by the content pipeline, but
  * we defensively shuffle again so repeat attempts don't feel identical).
  */
-export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
+export function WordBank({ exercise, onComplete, slot = 0 }: ExerciseComponentProps) {
   const { payload } = exercise;
+  const audio = useWordAudio(payload, slot);
   const bankWords = useMemo(() => payload.choices ?? [], [payload.choices]);
   const [bank, setBank] = useState<Tile[]>(() => makeTiles(bankWords));
   const [built, setBuilt] = useState<Tile[]>([]);
@@ -31,12 +35,14 @@ export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
   const isCorrect = checked && builtSentence.trim() === target;
 
   function addTile(tile: Tile) {
+    audio.play(tile.word);
     if (checked) return;
     setBank((prev) => prev.filter((t) => t.key !== tile.key));
     setBuilt((prev) => [...prev, tile]);
   }
 
   function removeTile(tile: Tile) {
+    audio.play(tile.word);
     if (checked) return;
     setBuilt((prev) => prev.filter((t) => t.key !== tile.key));
     setBank((prev) => [...prev, tile]);
@@ -45,6 +51,7 @@ export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
   function handleCheck() {
     if (built.length === 0) return;
     setChecked(true);
+    audio.playAnswerOnCheck(target);
   }
 
   function handleContinue() {
@@ -60,30 +67,32 @@ export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
           <Text style={styles.placeholder}>Tap words below…</Text>
         ) : (
           built.map((tile) => (
+            <View key={tile.key} style={styles.tileWrap}>
             <Pressable
-              key={tile.key}
               testID={`built-${tile.key}`}
               onPress={() => removeTile(tile)}
-              disabled={checked}
+              accessibilityState={{ disabled: checked }}
               style={styles.builtTile}
             >
               <Text style={styles.tileLabel}>{tile.word}</Text>
             </Pressable>
+            </View>
           ))
         )}
       </View>
 
       <View style={styles.bank} testID="word-bank-bank">
         {bank.map((tile) => (
+          <View key={tile.key} style={styles.tileWrap}>
           <Pressable
-            key={tile.key}
             testID={`bank-${tile.key}`}
             onPress={() => addTile(tile)}
-            disabled={checked}
+            accessibilityState={{ disabled: checked }}
             style={styles.bankTile}
           >
             <Text style={styles.tileLabel}>{tile.word}</Text>
           </Pressable>
+          </View>
         ))}
       </View>
 
@@ -92,6 +101,7 @@ export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
           <Text style={styles.feedbackText}>
             {isCorrect ? 'Tačno! Correct.' : `Correct answer: ${target}`}
           </Text>
+          <WordSpeaker audio={audio} text={target} />
         </Card>
       )}
 
@@ -105,6 +115,7 @@ export function WordBank({ exercise, onComplete }: ExerciseComponentProps) {
 }
 
 const styles = StyleSheet.create({
+  tileWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   container: { flex: 1, gap: spacing.md },
   prompt: { fontSize: fontSize.xl, fontWeight: fontWeight.bold, color: color.blue900 },
   buildArea: {

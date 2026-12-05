@@ -7,7 +7,12 @@ import {
   jsonb,
   primaryKey,
   real,
+  bigint,
+  index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { BuiltExercise } from "../services/exercise-templates.js";
 
 export type ExerciseType =
   | "multiple_choice"
@@ -30,6 +35,7 @@ export interface ExercisePayload {
   audioUrl?: string;
   wordAudio?: { text: string; audio: { voice: string; url: string }[] }[];
   translationDirection?: "bs->en" | "en->bs";
+  itemIds?: string[];
 }
 
 export interface PerWordScore {
@@ -88,6 +94,20 @@ export const exercises = pgTable("exercises", {
   orderIndex: integer("order_index").notNull(),
   type: text("type").$type<ExerciseType>().notNull(),
   payload: jsonb("payload").$type<ExercisePayload>().notNull(),
+  reviewStatus: text("review_status").$type<ReviewStatus>().notNull().default("unreviewed"),
+});
+
+export type PoolItemKind = "word" | "sentence" | "instruction";
+
+export const poolItems = pgTable("pool_items", {
+  id: text("id").primaryKey(),
+  skillId: text("skill_id").references(() => skills.id),
+  kind: text("kind").$type<PoolItemKind>().notNull(),
+  orderIndex: integer("order_index").notNull(),
+  bs: text("bs").notNull(),
+  en: text("en").notNull(),
+  words: jsonb("words").$type<string[]>().notNull().default([]),
+  audio: jsonb("audio").$type<{ voice: string; url: string }[]>().notNull().default([]),
   reviewStatus: text("review_status").$type<ReviewStatus>().notNull().default("unreviewed"),
 });
 
@@ -150,6 +170,29 @@ export const lessonAttempts = pgTable("lesson_attempts", {
   completedAt: timestamp("completed_at", { withTimezone: true }).defaultNow(),
 });
 
+/** One checked answer. `exercise_id` has no foreign key: sessions store `<sessionId>:<index>` there. */
+export const answerResults = pgTable(
+  "answer_results",
+  {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  exerciseId: text("exercise_id").notNull(),
+  sessionId: text("session_id"),
+  itemIds: jsonb("item_ids").$type<string[]>().notNull(),
+  itemCorrect: jsonb("item_correct").$type<boolean[] | null>(),
+  correct: boolean("correct").notNull(),
+  answer: jsonb("answer").$type<unknown>(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }).defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("answer_results_session_exercise_idx")
+      .on(t.sessionId, t.exerciseId)
+      .where(sql`${t.sessionId} is not null`),
+  ],
+);
+
 // ── AI features ────────────────────────────────────────────────────────
 export const pronunciationAttempts = pgTable("pronunciation_attempts", {
   id: text("id").primaryKey(),
@@ -188,3 +231,42 @@ export const tutorTurns = pgTable("tutor_turns", {
   textBs: text("text_bs").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
+
+// ── Learner memory ─────────────────────────────────────────────────────
+// One row per user and pool item. item_id has no foreign key: a reseed that
+// drops a pool item must not fail on, or delete, a learner's memory.
+export const learnerItems = pgTable(
+  "learner_items",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    itemId: text("item_id").notNull(),
+    strength: integer("strength").notNull(),
+    lastSeen: timestamp("last_seen", { withTimezone: true }).notNull(),
+    nextDue: timestamp("next_due", { withTimezone: true }).notNull(),
+    lastPromoted: text("last_promoted"),
+    recent: text("recent").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
+// ── Sessions ───────────────────────────────────────────────────────────
+/** An adaptive session: the stored plan (with seed and template kinds, never sent to the app) and, once completed, its result. */
+export const learningSessions = pgTable(
+  "learning_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    skillId: text("skill_id").references(() => skills.id),
+    kind: text("kind").$type<"skill" | "practice">().notNull(),
+    seed: bigint("seed", { mode: "number" }).notNull(),
+    plan: jsonb("plan").$type<BuiltExercise[]>().notNull(),
+    result: jsonb("result").$type<unknown>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [index("learning_sessions_user_id_idx").on(t.userId)],
+);
