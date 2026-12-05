@@ -470,6 +470,12 @@ nodes:
     track: now
     owns: ["app/jest.setup.ts", "app/__tests__/fetch-stub.test.ts"]
     summary: "A jest setupFiles entry in app/package.json loads app/jest.setup.ts, which makes the global fetch reject in every app test, with an error that names the URL, unless the test mocks fetch itself, so no app test reaches the network."
+  - id: A25
+    name: lesson-tap-to-hear
+    deps: [A06, A20]
+    track: now
+    owns: ["app/__tests__/lesson-tap-to-hear.test.tsx"]
+    summary: "In the multiple-choice, word-bank and match-pairs exercises, tapping a Bosnian choice, tile or card plays it in the lesson voice as well as doing what the tap does today, whatever Play audio automatically says, a new tap restarting the one player on the new string; the speakers beside choices, tiles and cards go, and a Bosnian multiple-choice prompt keeps its one speaker and plays when its text is tapped."
   - id: V01
     name: voice-package
     deps: []
