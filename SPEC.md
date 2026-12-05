@@ -117,6 +117,9 @@ nothing is known red.
   (`wordAudio`); A19 adds a "Play audio automatically" setting (on by default) that plays the listen and speak
   phrase when the exercise opens and after Check; A20 gives each recorded Bosnian string a speaker and plays the
   correct answer after Check, in the Lesson voice.
+- A20's speakers sit beside each choice, tile and card, and tapping the word itself plays nothing (issue #144). A25
+  makes a tap on a Bosnian choice, tile or card play it as well as doing what it does today, and removes those
+  speakers; a Bosnian multiple-choice prompt keeps its one speaker.
 - A replay of a skill is identical: each of the 29 skills has one fixed lesson of six exercises, which use only
   some of its 10 to 12 words, and nothing records which words a learner knows, so earlier words never come back.
   "Adaptive sessions" below plans a reviewed pool per skill and sessions assembled on the server with review of
