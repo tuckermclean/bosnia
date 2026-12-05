@@ -578,5 +578,19 @@ describe("B29 learner memory with a database", () => {
       expect(m.has(matchIds[0]!)).toBe(true);
       expect(m.has(matchIds[1]!)).toBe(false);
     });
+
+    it("B29-AC-6: loadMemory ignores a row whose pool item is gone", async () => {
+      const { token, userId } = await register("m29l@example.com");
+      vi.setSystemTime(new Date("2026-03-10T10:00:00Z"));
+      await answer(token, "m29-e-match", true); // sees both items
+      // A reseed that removed the item deletes its pool row; learner_items has no foreign key.
+      await dbHandle.db.execute(sql`delete from pool_items where id = ${matchIds[1]!}`);
+      const kept = await dbHandle.db.execute(sql`select item_id from learner_items where item_id = ${matchIds[1]!}`);
+      expect(rowsOf(kept).length).toBe(1);
+      const m = await loadMemory(dbHandle.db, userId, [matchIds[0]!, matchIds[1]!]);
+      expect(m.size).toBe(1);
+      expect(m.has(matchIds[0]!)).toBe(true);
+      expect(m.has(matchIds[1]!)).toBe(false);
+    });
   });
 });
