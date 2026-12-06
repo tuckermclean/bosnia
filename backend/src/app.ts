@@ -114,7 +114,7 @@ export function buildApp(deps: AppDeps, options: BuildAppOptions = {}): FastifyI
     authRoutes(app, deps);
   }
   courseRoutes(app, deps, learningSettings);
-  progressRoutes(app, deps);
+  progressRoutes(app, deps, learningSettings);
   sessionRoutes(app, deps, learningSettings);
   pronunciationRoutes(app, deps);
   const translateLimit = options.translateRateLimit && {

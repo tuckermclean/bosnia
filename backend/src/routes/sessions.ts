@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import type { AppDeps } from "../deps.js";
 import type { LearningSettings } from "../learning-settings.js";
@@ -20,6 +20,7 @@ import { assembleSession } from "../services/assembler.js";
 import type { PoolItem } from "../services/exercise-templates.js";
 import { getMemoryScheme, loadMemory, recordMemory, type ItemState } from "../services/memory.js";
 import { isSkillUnlocked } from "../services/progression.js";
+import { isSkillComplete, skillProgress, type SkillProgress } from "../services/skill-progress.js";
 import { applyHeartRegen, awardCrown, computeStreak } from "./progress.js";
 
 const PASS_RATIO = 0.6;
@@ -362,6 +363,7 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
       await tx.update(userStats).set(finalStats).where(eq(userStats.userId, userId));
 
       let skillComplete = false;
+      let skillProgressNow: SkillProgress | null = null;
       let crownLevel: number | null = row.skillId ? 0 : null;
       let unlockedSkillIds: string[] = [];
       if (row.skillId) {
@@ -373,10 +375,12 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
             .limit(1)
         )[0];
         crownLevel = progress?.crownLevel ?? 0;
+        skillProgressNow = await skillProgress(tx as unknown as Db, userId, row.skillId, settings);
+        if (passed) skillProgressNow.sessionsPassed += 1; // this session, not yet stored
         if (passed && crownLevel > 0) {
           skillComplete = true;
         } else if (passed) {
-          skillComplete = await isSkillComplete(tx as unknown as Db, userId, row.skillId);
+          skillComplete = isSkillComplete(skillProgressNow);
         }
         if (passed && skillComplete) {
           const awarded = await awardCrown(tx as unknown as Db, userId, row.skillId);
@@ -386,7 +390,7 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
       }
 
       const result = JSON.parse(
-        JSON.stringify({ stats: finalStats, passed, correct, wrong, total, skillComplete, crownLevel, unlockedSkillIds }),
+        JSON.stringify({ stats: finalStats, passed, correct, wrong, total, skillComplete, crownLevel, unlockedSkillIds, progress: skillProgressNow }),
       ) as unknown;
       await tx.update(learningSessions).set({ result }).where(eq(learningSessions.id, row.id));
       return result;
@@ -412,36 +416,5 @@ export function sessionRoutes(app: FastifyInstance, deps: AppDeps, settings: Lea
       .where(and(eq(answerResults.sessionId, sessionId), eq(answerResults.exerciseId, exerciseId)))
       .limit(1);
     return rows.length > 0;
-  }
-
-  /** `completeSessions` passed sessions of the skill (this one included) and every word of it right once. */
-  async function isSkillComplete(tx: Db, userId: string, skillId: string): Promise<boolean> {
-    const passedBefore = await tx
-      .select({ id: learningSessions.id })
-      .from(learningSessions)
-      .where(
-        and(
-          eq(learningSessions.userId, userId),
-          eq(learningSessions.skillId, skillId),
-          sql`${learningSessions.result}->>'passed' = 'true'`,
-        ),
-      );
-    if (passedBefore.length + 1 < settings.completeSessions) return false;
-
-    const words = await tx
-      .select({ id: poolItems.id })
-      .from(poolItems)
-      .where(and(eq(poolItems.skillId, skillId), eq(poolItems.kind, "word")));
-    const rightWords = new Set<string>();
-    const results = await tx
-      .select({ itemIds: answerResults.itemIds, itemCorrect: answerResults.itemCorrect, correct: answerResults.correct })
-      .from(answerResults)
-      .where(eq(answerResults.userId, userId));
-    for (const r of results) {
-      r.itemIds.forEach((itemId, i) => {
-        if (r.itemCorrect?.[i] ?? r.correct) rightWords.add(itemId);
-      });
-    }
-    return words.every((w) => rightWords.has(w.id));
   }
 }
