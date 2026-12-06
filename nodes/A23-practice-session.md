@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A07, A22, B32 | none | S |
+| now | A03, A07, A22, B32 | A28 | S |
 
 **Owns:** `app/__tests__/practice-session.test.tsx`
 **Resolves:** #103

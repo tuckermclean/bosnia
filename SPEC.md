@@ -260,14 +260,16 @@ the audio list of its exact text, its `audioHash`'s voice first as B22 orders an
 rule), and the templates put it on the exercise, including `wordAudio`. So word audio keys on pool items; issue
 #98's per-string lookup (B23) keeps serving the fixed lessons.
 
-**7. What changes and what breaks.** Nothing breaks before the switch, and no node changes a frozen test line:
+**7. What changes and what breaks.** Nothing breaks before the switch, and no node changes a frozen test line but the last one below:
 - the course schema (C02) and the seed (B06) only gain fields, a table and the fixed exercises' item ids; the seed's
   counts, the lesson routes and lesson-complete (B07), OD8 for fixed lessons and B10's end-to-end test stay;
 - A06's components gain `onAnswer`; their `onComplete({correct})` and its tests are unchanged; the lesson runner posts
   each answer (B26);
 - A07-AC-6 (an unlocked skill opens its first lesson) holds while `LESSON_MODE` is `fixed`; it is superseded by
   A22-AC-1 when the sessions-default node merges;
-- issue #98's B23, A19 and A20 and issue #101's C10, in flight, keep their criteria and work in sessions.
+- issue #98's B23, A19 and A20 and issue #101's C10, in flight, keep their criteria and work in sessions;
+- the one exception, approved by the owner on issue #158: B33 adds `progress` to the session `complete` reply, so
+  the reply's key list in B31's and B32's tests gains `"progress"` (those two lines only, quoted in B33).
 
 Retiring means the app stops opening fixed lessons. They stay in the course data and the server routes for older
 clients; removing them (C02's required `lessons`, B06's lesson rows, B07's routes, and the frozen tests that read

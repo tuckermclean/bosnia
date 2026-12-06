@@ -318,6 +318,12 @@ nodes:
     track: now
     owns: ["backend/test/review-mix.test.ts"]
     summary: "A skill session takes SESSION_REVIEW_SHARE of its exercises from the due, unseen and weak items of the learner's completed skills (seen due ones most overdue first, then unseen ones in course order, then weak ones), and POST /api/sessions {kind: practice} assembles a review-only session across completed skills with xp, hearts and streak but no crown or unlock, answered 409 when no skill is complete."
+  - id: B33
+    name: skill-progress
+    deps: [B07, B10, B28, B31, B32]
+    track: now
+    owns: ["backend/src/services/skill-progress.ts", "backend/test/skill-progress.test.ts"]
+    summary: "One server function counts a skill's progress toward completion under B31's rule (wordsLearned, wordsTotal, sessionsPassed, sessionsRequired), session complete decides skillComplete from it and replies with it as progress (null for practice), and GET /api/progress lists it per started, uncrowned skill as sessionProgress."
   - id: A01
     name: app-package
     deps: []
@@ -488,6 +494,12 @@ nodes:
     track: now
     owns: ["app/__tests__/bodiless-requests.test.ts"]
     summary: "The API client sends Content-Type: application/json only with a JSON body, so a bodiless POST, PUT, PATCH or DELETE (today the session's complete call) is no longer refused 400 by Fastify; a test drives the app's real client against a real Fastify instance, added to the app's devDependencies pinned at the backend's version."
+  - id: A28
+    name: session-skill-progress
+    deps: [A03, A07, A22, A23, B33]
+    track: now
+    owns: ["app/__tests__/session-skill-progress.test.tsx"]
+    summary: "A skill session's summary shows the words learned out of the skill's words, the passed sessions out of the required ones until met, and what is left before the skill completes; in sessions mode the Learn path shows learned/total under each started, uncrowned skill; fixed mode and practice sessions do not change."
   - id: V01
     name: voice-package
     deps: []
