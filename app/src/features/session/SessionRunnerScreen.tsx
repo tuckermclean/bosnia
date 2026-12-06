@@ -118,8 +118,10 @@ function SessionRunnerBody({ session, startingHearts }: { session: Session; star
   const slots = React.useMemo(() => audioSlots(exercises), [exercises]);
 
   function handleRetry() {
-    if (!session.skillId || createSession.isPending) return;
-    createSession.mutate(session.skillId, {
+    if (createSession.isPending) return;
+    const isPractice = session.kind === 'practice' && !session.skillId;
+    if (!session.skillId && !isPractice) return;
+    createSession.mutate(session.skillId ? { skillId: session.skillId } : { kind: 'practice' }, {
       onSuccess: (created) => router.replace(`/session/${created.id}`),
     });
   }
@@ -163,13 +165,13 @@ function SessionRunnerBody({ session, startingHearts }: { session: Session; star
           <Text style={styles.summarySubtitle}>
             {correct} / {outOf} correct
           </Text>
-          {reply && reply.crownLevel >= 1 ? <Text style={styles.summarySubtitle}>{`Crown level ${reply.crownLevel}`}</Text> : null}
+          {reply && reply.crownLevel != null && reply.crownLevel >= 1 ? <Text style={styles.summarySubtitle}>{`Crown level ${reply.crownLevel}`}</Text> : null}
           {unlocked.map((t) => (
             <Text key={t} style={styles.summarySubtitle}>{`Unlocked: ${t}`}</Text>
           ))}
           {runner.phase === 'done' ? (
             <>
-              {!passed && session.skillId ? (
+              {!passed && (session.skillId || session.kind === 'practice') ? (
                 <Button label="Try Again" onPress={handleRetry} loading={createSession.isPending} testID="retry-button" />
               ) : null}
               <Button

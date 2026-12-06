@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
+import { Button, HeartsBar, ScreenContainer, XpBadge, StreakBadge } from '@/components';
 import { sessionsApi } from '@/api';
+import { ApiError } from '@/api/client';
 import { useLessonModeStore } from '@/state/lessonModeStore';
 import { useCourses } from '@/hooks/useCourses';
 import { useProgress } from '@/hooks/useProgress';
@@ -17,6 +18,8 @@ export default function HomeScreen() {
   const progressQuery = useProgress();
   const starting = useRef(false);
   const [startFailed, setStartFailed] = useState(false);
+  const [nothingToPractise, setNothingToPractise] = useState(false);
+  const [pending, setPending] = useState(false);
 
   const isLoading = coursesQuery.isLoading || progressQuery.isLoading;
   const isError = coursesQuery.isError || progressQuery.isError;
@@ -31,16 +34,19 @@ export default function HomeScreen() {
 
   function handleSelectSkill(skill: SkillSummary) {
     if (!skill.unlocked) return;
+    if (starting.current) return;
     if (useLessonModeStore.getState().lessonMode === 'sessions') {
-      if (starting.current) return;
       starting.current = true;
+      setPending(true);
       setStartFailed(false);
+      setNothingToPractise(false);
       sessionsApi
         .create({ skillId: skill.id })
         .then((created) => router.push(`/session/${created.id}`))
         .catch(() => setStartFailed(true))
         .finally(() => {
           starting.current = false;
+          setPending(false);
         });
       return;
     }
@@ -48,6 +54,27 @@ export default function HomeScreen() {
     if (firstLesson) {
       router.push(`/lesson/${firstLesson.id}`);
     }
+  }
+
+  const hasCrown = !!course?.units.some((u) => u.skills.some((s) => s.crownLevel >= 1));
+
+  function handlePractice() {
+    if (starting.current) return;
+    starting.current = true;
+    setPending(true);
+    setStartFailed(false);
+    setNothingToPractise(false);
+    sessionsApi
+      .create({ kind: 'practice' })
+      .then((created) => router.push(`/session/${created.id}`))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 409) setNothingToPractise(true);
+        else setStartFailed(true);
+      })
+      .finally(() => {
+        starting.current = false;
+        setPending(false);
+      });
   }
 
   return (
@@ -71,6 +98,19 @@ export default function HomeScreen() {
       {startFailed && (
         <View style={styles.heartsRow}>
           <Text style={styles.errorText}>Couldn't start a session.</Text>
+        </View>
+      )}
+
+      {nothingToPractise && (
+        <View style={styles.heartsRow}>
+          <Text style={styles.errorText}>Nothing to practise yet.</Text>
+        </View>
+      )}
+
+      {hasCrown && (
+        <View style={styles.practiceRow}>
+          <Button label="Practice" onPress={handlePractice} disabled={pending} />
+          <Text style={styles.practiceCaption}>Review words from the skills you have finished</Text>
         </View>
       )}
 
@@ -116,6 +156,8 @@ const styles = StyleSheet.create({
   greetingSub: { fontSize: fontSize.sm, color: color.gray500 },
   headerBadges: { flexDirection: 'row', gap: spacing.xs },
   heartsRow: { paddingHorizontal: spacing.md, paddingTop: spacing.xs },
+  practiceRow: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.xs },
+  practiceCaption: { color: color.gray500, textAlign: 'center', fontSize: fontSize.sm },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
   errorText: { color: color.gray500, textAlign: 'center' },
   emptyHint: { color: color.gray500, textAlign: 'center', marginTop: spacing.xs, fontSize: fontSize.sm },

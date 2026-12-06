@@ -123,7 +123,8 @@ export interface SessionCompleteResponse {
   wrong: number;
   total: number;
   skillComplete: boolean;
-  crownLevel: number;
+  /** null for a practice session (it has no skill). */
+  crownLevel: number | null;
   unlockedSkillIds: string[];
 }
 
