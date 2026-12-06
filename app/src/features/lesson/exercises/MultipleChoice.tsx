@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button, Card } from '@/components';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import type { ExerciseComponentProps } from './types';
-import { WordSpeaker } from '../WordSpeaker';
 import { useWordAudio } from '../useWordAudio';
 
 
@@ -40,12 +39,19 @@ export function MultipleChoice({ exercise, onComplete, onAnswer, busy, slot = 0 
 
   return (
     <View style={styles.container}>
-      <View style={styles.row}>
-        <Pressable style={styles.grow} onPress={() => audio.play(payload.prompt)}>
-          <Text style={styles.prompt}>{payload.prompt}</Text>
+      {audio.urlFor(payload.prompt) ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Play ${payload.prompt}`}
+          style={styles.row}
+          onPress={() => audio.play(payload.prompt)}
+        >
+          <Text style={[styles.prompt, styles.grow]}>{payload.prompt}</Text>
+          <Text>🔈</Text>
         </Pressable>
-        <WordSpeaker audio={audio} text={payload.prompt} />
-      </View>
+      ) : (
+        <Text style={styles.prompt}>{payload.prompt}</Text>
+      )}
       {payload.promptEn ? <Text style={styles.promptHint}>{payload.promptEn}</Text> : null}
 
       <View style={styles.choices}>
@@ -59,7 +65,7 @@ export function MultipleChoice({ exercise, onComplete, onAnswer, busy, slot = 0 
             <Pressable
               testID={`choice-${choice}`}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected, disabled: checked }}
+              accessibilityState={{ selected: isSelected, disabled: checked && !audio.urlFor(choice) }}
               onPress={() => handleSelect(choice)}
               style={[
                 styles.choice,

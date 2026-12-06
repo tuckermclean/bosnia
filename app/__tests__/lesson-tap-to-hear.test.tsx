@@ -685,3 +685,33 @@ describe('The voice', () => {
     expect(mockPlaySources).toEqual([want('hvala')]);
   });
 });
+
+describe('Match pairs, an English card with an item (A26-AC-3)', () => {
+  it('an English card whose text has a playable item plays nothing, alone and as the second card of a match; its Bosnian partner plays (A25-AC-3)', async () => {
+    const c = load();
+    await open(c, c.MatchPairs, mpT('t12', { wordAudio: [item('zdravo'), item('hvala'), item('hello'), item('thanks')] }));
+
+    // Alone: selected, nothing plays.
+    await c.fireEvent.press(byId('match-en-0'));
+    expect(mockPlaySources).toEqual([]);
+    expect(mockPlay).not.toHaveBeenCalled();
+
+    // Its Bosnian partner plays and matches.
+    await c.fireEvent.press(byId('match-bs-0'));
+    expect(mockPlaySources).toEqual([f('zdravo')]);
+    expect(isMatchedCard('match-bs-0')).toBe(true);
+    expect(isMatchedCard('match-en-0')).toBe(true);
+
+    // As the second card of a match: the Bosnian card plays, the English card then plays nothing.
+    await c.fireEvent.press(byId('match-bs-1'));
+    expect(mockPlaySources).toEqual([f('zdravo'), f('hvala')]);
+    await c.fireEvent.press(byId('match-en-1'));
+    expect(mockPlaySources).toEqual([f('zdravo'), f('hvala')]);
+    expect(isMatchedCard('match-en-1')).toBe(true);
+
+    // A matched English card plays nothing either.
+    await c.fireEvent.press(byId('match-en-0'));
+    expect(mockPlaySources).toEqual([f('zdravo'), f('hvala')]);
+    expect(mockPlay).toHaveBeenCalledTimes(2);
+  });
+});

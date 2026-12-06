@@ -88,7 +88,7 @@ export function MatchPairs({ exercise, onComplete, onAnswer, busy, slot = 0 }: E
       <Pressable
         testID={`match-${item.key}`}
         onPress={() => trySelect(item)}
-        accessibilityState={{ disabled: isMatched }}
+        accessibilityState={{ disabled: isMatched && (item.side === 'en' || !audio.urlFor(item.text)) }}
         style={[
           styles.item,
           styles.grow,

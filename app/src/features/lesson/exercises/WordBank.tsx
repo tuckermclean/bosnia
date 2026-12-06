@@ -72,7 +72,7 @@ export function WordBank({ exercise, onComplete, onAnswer, busy, slot = 0 }: Exe
             <Pressable
               testID={`built-${tile.key}`}
               onPress={() => removeTile(tile)}
-              accessibilityState={{ disabled: checked }}
+              accessibilityState={{ disabled: checked && !audio.urlFor(tile.word) }}
               style={styles.builtTile}
             >
               <Text style={styles.tileLabel}>{tile.word}</Text>
@@ -88,7 +88,7 @@ export function WordBank({ exercise, onComplete, onAnswer, busy, slot = 0 }: Exe
           <Pressable
             testID={`bank-${tile.key}`}
             onPress={() => addTile(tile)}
-            accessibilityState={{ disabled: checked }}
+            accessibilityState={{ disabled: checked && !audio.urlFor(tile.word) }}
             style={styles.bankTile}
           >
             <Text style={styles.tileLabel}>{tile.word}</Text>
