@@ -482,6 +482,12 @@ nodes:
     track: now
     owns: ["app/__tests__/lesson-tap-to-hear-a11y.test.tsx"]
     summary: "A Bosnian multiple-choice prompt with a recording is one button labelled Play <prompt> that holds its text, a choice, tile or card that still plays after Check or once matched no longer reports itself disabled, and A25's and A20's tests gain the cases that catch an English card that plays and a nothing-on-open check with no player source."
+  - id: A27
+    name: bodiless-requests
+    deps: [A01, A03, A22]
+    track: now
+    owns: ["app/__tests__/bodiless-requests.test.ts"]
+    summary: "The API client sends Content-Type: application/json only with a JSON body, so a bodiless POST, PUT, PATCH or DELETE (today the session's complete call) is no longer refused 400 by Fastify; a test drives the app's real client against a real Fastify instance, added to the app's devDependencies pinned at the backend's version."
   - id: V01
     name: voice-package
     deps: []

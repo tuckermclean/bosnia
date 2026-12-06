@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | A03, A04, A06, A07, A18, A20, B31 | A23 | M |
+| now | A03, A04, A06, A07, A18, A20, B31 | A23, A27 | M |
 
 **Owns:** `app/app/session/`, `app/src/features/session/`, `app/__tests__/session-runner.test.tsx`
 **Resolves:** #103
