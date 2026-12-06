@@ -106,7 +106,7 @@ async function parseResponseBody(res: Response): Promise<unknown> {
 
 async function doFetch(path: string, options: RequestOptions, accessToken: string | null) {
   const headers: Record<string, string> = {};
-  if (!options.formData) {
+  if (!options.formData && options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
   if (accessToken && !options.skipAuth) {
