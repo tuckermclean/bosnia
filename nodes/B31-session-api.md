@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B03, B05, B07, B10, B26, B27, B29, B30 | A22, B32 | L |
+| now | B03, B05, B07, B10, B26, B27, B29, B30 | A22, B32, B33 | L |
 
 **Owns:** `backend/src/routes/sessions.ts`, `backend/test/sessions.test.ts`
 **Resolves:** #103

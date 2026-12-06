@@ -2,7 +2,7 @@
 
 | Track | Deps | Unlocks | Size |
 |---|---|---|---|
-| now | B27, B01, B03, R02 | B29, B30 | M |
+| now | B27, B01, B03, R02 | B29, B30, B33 | M |
 
 **Owns:** `backend/src/learning-settings.ts`, `backend/src/services/exercise-templates.ts`, `backend/test/exercise-templates.test.ts`
 **Resolves:** #103
