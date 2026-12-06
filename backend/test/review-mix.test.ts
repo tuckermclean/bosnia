@@ -527,7 +527,7 @@ describe("B32 practice", () => {
     expect(body.crownLevel).toBeNull();
     expect(body.skillComplete).toBe(false);
     expect(body.unlockedSkillIds).toEqual([]);
-    expect(Object.keys(body).sort()).toEqual(["correct", "crownLevel", "passed", "skillComplete", "stats", "total", "unlockedSkillIds", "wrong"]);
+    expect(Object.keys(body).sort()).toEqual(["correct", "crownLevel", "passed", "progress", "skillComplete", "stats", "total", "unlockedSkillIds", "wrong"]);
     expect(body.stats).toMatchObject({ xp: 10 * body.correct, hearts: 3, streak: 1 });
     expect(await statsOf(cx, u.userId)).toEqual({ xp: 10 * body.correct, hearts: 3, streak: 1 });
     expect(await progressOf(cx, u.userId)).toEqual(progressBefore);

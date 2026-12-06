@@ -1230,7 +1230,7 @@ describe("B31 complete", () => {
     const body = res.json() as CompleteReply;
     expect(body).toMatchObject({ passed: true, correct: 8, wrong: 4, total: 12, skillComplete: false, crownLevel: 0, unlockedSkillIds: [] });
     expect(body.stats).toMatchObject({ xp: 80, hearts: 1, streak: 1 });
-    expect(Object.keys(body).sort()).toEqual(["correct", "crownLevel", "passed", "skillComplete", "stats", "total", "unlockedSkillIds", "wrong"]);
+    expect(Object.keys(body).sort()).toEqual(["correct", "crownLevel", "passed", "progress", "skillComplete", "stats", "total", "unlockedSkillIds", "wrong"]);
     expect(await statsOf(c, u.userId)).toMatchObject({ xp: 80, hearts: 1, streak: 1, lastActive: FIXED.toISOString() });
     const stored = rowsOf(await c.handle.db.execute(sql`select result, completed_at from learning_sessions where id = ${s.id}`))[0]!;
     expect(jsonOf(stored.result)).toEqual(body);
