@@ -4,9 +4,21 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import type { AppDeps } from "../deps.js";
-import { answerResults, exercises, lessons, lessonAttempts, userSkillProgress, userStats } from "../db/schema.js";
+import type { LearningSettings } from "../learning-settings.js";
+import {
+  answerResults,
+  exercises,
+  learningSessions,
+  lessons,
+  lessonAttempts,
+  skills,
+  units,
+  userSkillProgress,
+  userStats,
+} from "../db/schema.js";
 import { HttpError, requireAuth, userIdOf } from "../http.js";
 import { recordMemory } from "../services/memory.js";
+import { skillProgress } from "../services/skill-progress.js";
 import { findNextSkillId, isSkillUnlocked } from "../services/progression.js";
 
 const MAX_HEARTS = 5;
@@ -114,7 +126,7 @@ export async function awardCrown(
   return { crownLevel: newCrown, unlockedSkillIds };
 }
 
-export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
+export function progressRoutes(app: FastifyInstance, deps: AppDeps, settings: LearningSettings): void {
   const { db } = deps;
 
   app.get("/api/progress", { preHandler: requireAuth }, async (request) => {
@@ -135,8 +147,31 @@ export function progressRoutes(app: FastifyInstance, deps: AppDeps): void {
       finalStats = { ...stats, hearts: regen.hearts, heartsUpdatedAt: regen.heartsUpdatedAt };
     }
 
-    const skillProgress = await db.select().from(userSkillProgress).where(eq(userSkillProgress.userId, userId));
-    return { stats: finalStats, skillProgress };
+    const skillProgress_ = await db.select().from(userSkillProgress).where(eq(userSkillProgress.userId, userId));
+
+    // started skills (a session of it with a recorded answer) of crown 0, in course order
+    const started = new Set(
+      (
+        await db
+          .select({ skillId: learningSessions.skillId })
+          .from(learningSessions)
+          .innerJoin(answerResults, eq(answerResults.sessionId, learningSessions.id))
+          .where(eq(learningSessions.userId, userId))
+      )
+        .map((r) => r.skillId)
+        .filter((id): id is string => id !== null),
+    );
+    const crowned = new Set(skillProgress_.filter((p) => p.crownLevel >= 1).map((p) => p.skillId));
+    const order = await db
+      .select({ id: skills.id, skillOrder: skills.orderIndex, unitOrder: units.orderIndex })
+      .from(skills)
+      .innerJoin(units, eq(skills.unitId, units.id));
+    const sessionProgress = [];
+    for (const s of order.sort((a, b) => a.unitOrder - b.unitOrder || a.skillOrder - b.skillOrder)) {
+      if (!started.has(s.id) || crowned.has(s.id)) continue;
+      sessionProgress.push({ skillId: s.id, ...(await skillProgress(db, userId, s.id, settings)) });
+    }
+    return { stats: finalStats, skillProgress: skillProgress_, sessionProgress };
   });
 
   app.post("/api/progress/answer", { preHandler: requireAuth }, async (request) => {
