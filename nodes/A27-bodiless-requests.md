@@ -90,6 +90,9 @@ Today the complete, method and retry cases fail; the bodies case passes and must
 
 - Fastify runs inside the jest-expo environment. If the preset's environment or resolver cannot load it, the new
   test file may set jest's `node` environment in its docblock; the client under test is still the app's own code.
+  Under jest, `inject`'s `light-my-request` loads `cookie` 2.x, which ships ESM only and is not transformed (the
+  `node` environment does not help); the test stubs `cookie` with `jest.mock`, which `inject` uses only to
+  serialise its `cookies` option, which the test does not set. Fastify's parsers and routing stay real.
 - The Fastify in the test parses as the backend's does only while the two versions match. The pin makes a backend
   bump that leaves the app behind visible in review; it does not catch it by itself.
 - `inject` sends a bodiless request without a `content-length` header, where a browser sends `content-length: 0`;
