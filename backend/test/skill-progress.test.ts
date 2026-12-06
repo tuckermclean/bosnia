@@ -698,4 +698,25 @@ describe("B33 the progress endpoint", () => {
       expect(a.steps[k], k).toEqual(b.steps[k]);
     }
   });
+
+  it("B33-AC-4: a skill is listed only once a session of it has a recorded answer, not for a crown-0 row or a fixed lesson's row alone", async () => {
+    const c = await boot({ LESSON_MODE: "sessions" });
+    const u = await signUp(c);
+    const list = async () => (await progressReply(c, u)).sessionProgress as SessionProgressRow[];
+    // S2 is unlocked with crown 0 (as a crown of S1 leaves it) and has a fixed lesson's answer on one of its words, but no session
+    await setCrown(c, u.userId, S2, 0);
+    const w = (await wordsOf(c, S2)).ids[0]!;
+    await record(c, u.userId, null, [w], true);
+    expect((await list()).map((r) => r.skillId)).not.toContain(S2);
+    // a created session of S2 without an answer adds nothing either
+    const x = await singleWord(c, u, undefined, S2, w);
+    expect((await list()).map((r) => r.skillId)).not.toContain(S2);
+    // one answered exercise of a session of S2 starts it
+    await answerOne(c, u, x.session, x.exercise, true);
+    const row = (await list()).find((r) => r.skillId === S2);
+    expect(row).toEqual({ skillId: S2, wordsLearned: 2, wordsTotal: 4, sessionsPassed: 0, sessionsRequired: expect.any(Number) });
+    const { skillId, ...numbers } = row!;
+    const { skillProgress } = await loadModule();
+    expect(numbers).toEqual(await skillProgress(c.handle.db, u.userId, skillId, c.settings));
+  });
 });
