@@ -51,8 +51,7 @@ instance's `inject` unchanged, and returns a response with the reply's status an
   no body and `Bearer <access token>`. Today it rejects with an `ApiError` of status 400.
 - **Every method without a body.** `api.post(path)`, `api.put(path)`, `api.patch(path)` and `api.del(path)` on the
   probe path, and `apiRequest(path, { method: 'POST' })`, each resolve with the route's reply, which saw no content
-  type and no body. Today the `POST`, `PUT` and `PATCH` calls reject with a 400, and the `DELETE` route sees
-  `application/json`.
+  type and no body. Today the `POST`, `PUT`, `PATCH` and `DELETE` calls reject with a 400.
 - **The retry.** `sessionsApi.complete('s1')` whose first answer is a 401 refreshes once through
   `/api/auth/refresh` and retries with the new token; the retry reaches the route with no content type and the call
   resolves with its reply.
@@ -97,6 +96,6 @@ Today the complete, method and retry cases fail; the bodies case passes and must
   bump that leaves the app behind visible in review; it does not catch it by itself.
 - `inject` sends a bodiless request without a `content-length` header, where a browser sends `content-length: 0`;
   Fastify runs its JSON parser on both, and answers both 400 when the content type is `application/json`.
-- A `DELETE` with a JSON content type and no body reaches the route under `inject` today, so only the content-type
-  assertion shows that case red.
+- A `DELETE` with a JSON content type and no body is answered 400 by Fastify 5.10.0 like the other methods (the
+  RED run showed it); the content-type assertion would still show that case red if a later Fastify let it through.
 - The added devDependency grows the app's install in CI; it is not bundled into the app.
