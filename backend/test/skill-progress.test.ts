@@ -719,4 +719,32 @@ describe("B33 the progress endpoint", () => {
     const { skillProgress } = await loadModule();
     expect(numbers).toEqual(await skillProgress(c.handle.db, u.userId, skillId, c.settings));
   });
+  it("B33-AC-4: sessionProgress lists only the learner's own started skills, not another learner's", async () => {
+    const c = await boot({ LESSON_MODE: "sessions" });
+    const u = await signUp(c);
+    const v = await signUp(c);
+    const list = async (l: Learner) => (await progressReply(c, l)).sessionProgress as SessionProgressRow[];
+    // v starts S3 (crown 0, unlocked) with one answered exercise of a session
+    await setCrown(c, v.userId, S3, 0);
+    const x = await singleWord(c, v, undefined, S3);
+    await answerOne(c, v, x.session, x.exercise, true);
+    expect((await list(v)).map((r) => r.skillId)).toEqual([S3]);
+    // u has started nothing: v's session is not u's
+    expect(await list(u)).toEqual([]);
+  });
+
+  it("B33-AC-4: started skills are listed in course order (unit order, then skill order), not in the order the rows were inserted", async () => {
+    const c = await boot({ LESSON_MODE: "sessions" });
+    const u = await signUp(c);
+    // the course is now S3, S4, S1, S2 in course order, although the rows were inserted as S1, S2, S3, S4
+    await c.handle.db.execute(sql`update units set order_index = 3 - order_index`);
+    await c.handle.db.execute(sql`update skills set order_index = 3 - order_index`);
+    for (const id of [S1, S2, S3]) await setCrown(c, u.userId, id, 0);
+    for (const id of [S1, S2, S3]) {
+      const x = await singleWord(c, u, undefined, id);
+      await answerOne(c, u, x.session, x.exercise, true);
+    }
+    // units: u2 (S3, S4) now first; skills inside each unit reversed: S2 before S1
+    expect(((await progressReply(c, u)).sessionProgress as SessionProgressRow[]).map((r) => r.skillId)).toEqual([S3, S2, S1]);
+  });
 });
