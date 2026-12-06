@@ -125,6 +125,10 @@ nothing is known red.
   "Adaptive sessions" below plans a reviewed pool per skill and sessions assembled on the server with review of
   older words (issue #103, OD10, settled): B26, C11, C12, B27 to B32, A22 and A23; the switch to sessions by
   default waits for every skill's sentence pool.
+- Finishing a session always fails with "Couldn't save your progress." (issue #155): the app's API client sends
+  `Content-Type: application/json` on a request with no body, and Fastify answers A22's bodiless
+  `POST /api/sessions/:id/complete` 400 before its handler runs. A27 sends the header only with a JSON body and
+  tests the app's client against a real Fastify instance.
 - The compose stack builds the backend and voice-agent images on the host although `Release` publishes them;
   the published images are linux/amd64 only; and Caddy always gets its own certificate and redirects to HTTPS,
   which loops behind a tunnel that terminates TLS, where every client would also share one auth rate-limit count.
