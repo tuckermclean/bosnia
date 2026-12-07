@@ -434,3 +434,32 @@ describe('A28-AC-4 the Learn path', () => {
     expect(routerScreen.queryByText('6/10')).toBeNull();
   });
 });
+
+describe('A28-AC-3 no progress, realistic replies of an already crowned skill', () => {
+  it('A28-AC-3: a passed session of an already crowned skill (skillComplete true, crown 2) shows no progress lines', async () => {
+    await finishSession({
+      passed: true,
+      crownLevel: 2,
+      skillComplete: true,
+      unlockedSkillIds: [],
+      progress: progressOf(10, 10, 2, 2),
+    });
+
+    expect(routerScreen.getByText('Crown level 2')).toBeTruthy();
+    noProgressLines();
+  });
+
+  it('A28-AC-3: a failed session of a crown-1 skill (skillComplete false) shows no progress lines', async () => {
+    await finishSession({
+      passed: false,
+      correct: 0,
+      wrong: 1,
+      crownLevel: 1,
+      skillComplete: false,
+      progress: progressOf(10, 10, 2, 2),
+    });
+
+    expect(routerScreen.getByText('Not quite there')).toBeTruthy();
+    noProgressLines();
+  });
+});
