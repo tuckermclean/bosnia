@@ -2,19 +2,21 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { color, fontSize, fontWeight, radius, spacing } from '@/theme/tokens';
 import { MAX_CROWN_LEVEL } from '@/constants';
-import type { SkillSummary } from '@/types/api';
+import type { SkillSessionProgress, SkillSummary } from '@/types/api';
 
 export interface SkillNodeProps {
   skill: SkillSummary;
   /** Horizontal offset for the zig-zag path layout: -1 (left), 0 (center), 1 (right). */
   lane: -1 | 0 | 1;
   onPress: () => void;
+  /** The skill's words-learned count; shown under an unlocked, uncrowned skill. */
+  wordProgress?: SkillSessionProgress;
 }
 
 const NODE_SIZE = 76;
 const LANE_OFFSET = 56;
 
-export function SkillNode({ skill, lane, onPress }: SkillNodeProps) {
+export function SkillNode({ skill, lane, onPress, wordProgress }: SkillNodeProps) {
   const isMastered = skill.crownLevel >= MAX_CROWN_LEVEL;
 
   return (
@@ -38,6 +40,15 @@ export function SkillNode({ skill, lane, onPress }: SkillNodeProps) {
       <Text style={styles.label} numberOfLines={2}>
         {skill.titleEn}
       </Text>
+      {skill.unlocked && skill.crownLevel === 0 && wordProgress ? (
+        <Text
+          testID={`skill-progress-${skill.id}`}
+          accessibilityLabel={`${wordProgress.wordsLearned} of ${wordProgress.wordsTotal} words learned`}
+          style={styles.crownLevel}
+        >
+          {wordProgress.wordsLearned}/{wordProgress.wordsTotal}
+        </Text>
+      ) : null}
       {skill.unlocked && skill.crownLevel > 0 ? (
         <Text style={styles.crownLevel}>
           Level {skill.crownLevel}/{MAX_CROWN_LEVEL}

@@ -16,6 +16,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const coursesQuery = useCourses();
   const progressQuery = useProgress();
+  const lessonMode = useLessonModeStore((s) => s.lessonMode);
   const starting = useRef(false);
   const [startFailed, setStartFailed] = useState(false);
   const [nothingToPractise, setNothingToPractise] = useState(false);
@@ -136,7 +137,12 @@ export default function HomeScreen() {
       {course && course.units.length > 0 && (
         <ScrollView contentContainerStyle={styles.scrollContent}>
           {course.units.map((unit) => (
-            <SkillPath key={unit.id} unit={unit} onSelectSkill={handleSelectSkill} />
+            <SkillPath
+              key={unit.id}
+              unit={unit}
+              onSelectSkill={handleSelectSkill}
+              sessionProgress={lessonMode === 'sessions' ? progressQuery.data?.sessionProgress : undefined}
+            />
           ))}
         </ScrollView>
       )}

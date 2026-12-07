@@ -370,7 +370,7 @@ nodes:
     name: home-profile
     deps: [A02, A03, A04, A06]
     track: done
-    status: imported
+    status: pinned
     owns: ["app/src/features/home/", "app/app/(tabs)/home.tsx", "app/app/(tabs)/profile.tsx"]
     summary: "The Learn tab's skill path (units, zig-zag skill nodes, locks, crowns, the unreviewed tag, empty and error states) and the Profile tab's stats and log out."
   - id: A08
