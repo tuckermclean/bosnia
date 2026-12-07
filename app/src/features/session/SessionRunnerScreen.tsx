@@ -7,7 +7,7 @@ import { useProgress } from '@/hooks/useProgress';
 import { useCreateSession, useSession } from '@/hooks/useSession';
 import { color, fontSize, fontWeight, spacing } from '@/theme/tokens';
 import { MAX_HEARTS } from '@/constants';
-import type { Course, Exercise, Session } from '@/types/api';
+import type { Course, Exercise, Session, SessionCompleteResponse } from '@/types/api';
 import { ExerciseRenderer } from '@/features/lesson/exercises';
 import { useSessionRunner } from './useSessionRunner';
 
@@ -96,6 +96,25 @@ function skillTitle(courses: Course[] | undefined, skillId: string): string | un
   return undefined;
 }
 
+function progressLines(reply: SessionCompleteResponse | null | undefined): string[] {
+  const progress = reply?.progress;
+  if (!reply || !progress) return [];
+  const hadNoCrown = reply.crownLevel === 0 || (reply.crownLevel === 1 && reply.skillComplete);
+  if (!hadNoCrown) return [];
+  const lines = [`${progress.wordsLearned} of ${progress.wordsTotal} words learned`];
+  const sessionsLeft = progress.sessionsRequired - progress.sessionsPassed;
+  if (sessionsLeft > 0) lines.push(`${progress.sessionsPassed} of ${progress.sessionsRequired} sessions passed`);
+  if (!reply.skillComplete) {
+    const wordsLeft = progress.wordsTotal - progress.wordsLearned;
+    if (sessionsLeft === 1) lines.push('One more session to finish this skill');
+    else if (sessionsLeft >= 2) lines.push(`${sessionsLeft} more sessions to finish this skill`);
+    if (wordsLeft === 1) lines.push('1 new word to go');
+    else if (wordsLeft >= 2) lines.push(`${wordsLeft} new words to go`);
+    if (sessionsLeft <= 0 && wordsLeft <= 0) lines.push('One more session to finish this skill');
+  }
+  return lines;
+}
+
 function SessionRunnerBody({ session, startingHearts }: { session: Session; startingHearts: number }) {
   const router = useRouter();
   const exit = useExit();
@@ -165,6 +184,11 @@ function SessionRunnerBody({ session, startingHearts }: { session: Session; star
           <Text style={styles.summarySubtitle}>
             {correct} / {outOf} correct
           </Text>
+          {progressLines(reply).map((line) => (
+            <Text key={line} style={styles.summarySubtitle}>
+              {line}
+            </Text>
+          ))}
           {reply && reply.crownLevel != null && reply.crownLevel >= 1 ? <Text style={styles.summarySubtitle}>{`Crown level ${reply.crownLevel}`}</Text> : null}
           {unlocked.map((t) => (
             <Text key={t} style={styles.summarySubtitle}>{`Unlocked: ${t}`}</Text>

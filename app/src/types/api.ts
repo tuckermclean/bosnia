@@ -116,6 +116,13 @@ export interface SessionAnswerResponse {
   expected: unknown;
 }
 
+export interface SkillSessionProgress {
+  wordsLearned: number;
+  wordsTotal: number;
+  sessionsPassed: number;
+  sessionsRequired: number;
+}
+
 export interface SessionCompleteResponse {
   stats: UserStats;
   passed: boolean;
@@ -126,6 +133,8 @@ export interface SessionCompleteResponse {
   /** null for a practice session (it has no skill). */
   crownLevel: number | null;
   unlockedSkillIds: string[];
+  /** The skill's progress toward completion; null for a practice session, absent from an older server. */
+  progress?: SkillSessionProgress | null;
 }
 
 // ── Lessons & exercises ──────────────────────────────────────────────────
@@ -208,6 +217,7 @@ export interface SkillProgress {
 export interface ProgressResponse {
   stats: UserStats;
   skillProgress: SkillProgress[];
+  sessionProgress?: ({ skillId: string } & SkillSessionProgress)[];
 }
 
 export interface LessonCompleteRequest {
